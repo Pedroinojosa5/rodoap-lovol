@@ -444,7 +444,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-13d";
+const APP_VERSAO="2026-12-13e";
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 // atualização automática: se houver versão nova publicada, limpa o cache e recarrega uma vez
 async function checarVersao(){
@@ -1951,7 +1951,8 @@ function viewDash(main){
   if(!PODE_ANALISE()){ main.append(el("div",{class:"empty"},"Só a diretoria e o login geral veem os dashboards.")); return; }
   const aba=nav.aba||"vendas";
   main.append(el("div",{class:"head"}, el("div",{}, el("h2",{},"Dashboards"), el("div",{class:"sub"},"Leituras de vendas de máquinas e de pós-venda, com os dados do app e do Krypto.")),
-    el("div",{style:"display:flex;gap:8px;flex-wrap:wrap"}, ...[["vendas","Vendas de máquinas"],["posvenda","Pós-venda e peças"]].map(([k,l])=>el("button",{class:"btn "+(aba===k?"primary":"ghost"),onclick:()=>go({v:"dash",aba:k})},l)))));
+    el("div",{style:"display:flex;gap:8px;flex-wrap:wrap"}, ...[["vendas","Vendas de máquinas"],["posvenda","Pós-venda e peças"],...(DIR()?[["margem","Simulador de margem"]]:[])].map(([k,l])=>el("button",{class:"btn "+(aba===k?"primary":"ghost"),onclick:()=>go({v:"dash",aba:k})},l)))));
+  if(aba==="margem"){ viewMargem(main); return; }
   // ---- filtros do dashboard (ficam salvos neste aparelho) ----
   const LS=k=>{ try{ return JSON.parse(localStorage.getItem(k)||"null"); }catch(_){ return null; } }, SS=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(_){} };
   const DF=viewDash.f||(viewDash.f=LS("dashFiltroAtual")||{});
@@ -2033,6 +2034,121 @@ function viewDash(main){
     main.append(barras("Peças e serviços por loja ("+(DF.de||DF.ate?"período escolhido":"últimos 12 meses")+")",null,[{nome:"Peças",vals:lojas.map(l=>s(x=>ult12(x)&&x.loja===l&&x.t==="pecas"))},{nome:"Serviços",vals:lojas.map(l=>s(x=>ult12(x)&&x.loja===l&&x.t==="servicos"))}],lojas.map(l=>l.replace(/\/\w\w$/,"")),["#ffc102","#245078"],v=>brl(v)));
     comFiltro(()=>viewAnalise(main));
   }
+}
+
+// ---- Simulador de margem por chassi (modelo da planilha "Formação de preço máquinas") ----
+// Os custos ficam na Central (app/margens), que só a diretoria lê.
+const MG={dados:null, carregando:null, vin:"", f:null};
+async function mgCarregar(forcar){
+  if(MG.dados&&!forcar) return MG.dados;
+  if(!MG.carregando) MG.carregando=api("central:docs",{versoes:{}}).then(r=>{ const d=r.docs&&r.docs["app/margens"]; MG.dados=(d&&d.data&&d.data.itens)||{}; MG.carregando=null; return MG.dados; }).catch(e=>{ MG.carregando=null; throw e; });
+  return MG.carregando;
+}
+const MG_PAD={nac:"",pis:"",cofins:"",cmv:"",armaz:"",icmsT:4,divT:90,pago:20, preco:"",icmsV:7,pisV:0,cofinsV:0,irpj:2.2,csll:1.188,comis:1.5,mc:1,frete:1,banco:0,alvo:33};
+function mgNum(s){ s=String(s==null?"":s).trim().replace(/[R$\s%]/g,""); if(!s) return 0; if(s.includes(",")) s=s.replace(/\./g,"").replace(",","."); return +s||0; }
+function mgCalc(f){
+  const n=k=>mgNum(f[k]), p=k=>mgNum(f[k])/100;
+  const nac=n("nac"), custoAL=nac-n("pis")-n("cofins")+n("cmv")+n("armaz");
+  const nfT=p("divT")?nac/p("divT"):0, icmsDest=nfT*p("icmsT"), icmsPago=icmsDest*p("pago");
+  const pisT=nfT*0.519*0.02, cofT=nfT*0.519*0.096, irT=nfT*0.08*0.25, csT=nfT*0.12*0.09;
+  const lucro1=nfT-custoAL-icmsPago-pisT-cofT-irT-csT;
+  const custoPE=nfT-icmsDest, preco=n("preco");
+  const L=[["ICMS da venda",p("icmsV")],["PIS",p("pisV")],["COFINS",p("cofinsV")],["IRPJ",p("irpj")],["CSLL",p("csll")],["Comissão de vendas",p("comis")],["Margem de contribuição",p("mc")],["Frete",p("frete")],["Comissão banco Randon",p("banco")]];
+  const linhas2=L.map(([nome,pc])=>[nome,pc,preco*pc]);
+  const desp2=linhas2.reduce((t,x)=>t+x[2],0), lucro2=preco-custoPE-desp2;
+  const somaPc=L.reduce((t,x)=>t+x[1],0), alvo=p("alvo"), precoAlvo=(1-somaPc-alvo)>0?custoPE/(1-somaPc-alvo):0;
+  const total=lucro1+lucro2, antesIR=total+irT+csT+preco*(p("irpj")+p("csll"));
+  return {nac,custoAL,nfT,icmsDest,icmsPago,pisT,cofT,irT,csT,lucro1,custoPE,preco,linhas2,lucro2,total,antesIR,precoAlvo,pct:preco?total/preco:0,pctAntes:preco?antesIR/preco:0};
+}
+function viewMargem(main){
+  if(!DIR()){ main.append(el("div",{class:"empty"},"O simulador de margem é só da diretoria.")); return; }
+  const box=el("div",{}); main.append(box);
+  if(!MG.dados){ box.append(el("div",{class:"empty"},"Carregando custos salvos…")); mgCarregar().then(()=>{ if(nav.v==="dash"&&nav.aba==="margem") render(); }).catch(e=>{ box.innerHTML=""; box.append(el("div",{class:"note bad"},"Não consegui ler os custos salvos: "+(e.message||e))); }); return; }
+  const pct=v=>(v*100).toFixed(1).replace(".",",")+"%";
+  const maqDe=v=>maquinas.find(m=>m.vin===v);
+  const rot=m=>m.vin+" · "+String(m.modelo||"").toUpperCase()+" · "+(m.situacao==="estoque"||!m.cliente?"em estoque"+(m.loja?" ("+m.loja+")":""):m.cliente);
+  const valorEntradaNF=m=>{ const d=(m.docs||[]).filter(x=>x.tipo==="NF entrada"&&+x.valor).sort((a,b)=>String(b.data).localeCompare(String(a.data)))[0]; return d?+d.valor:0; };
+  const iniciar=v=>{ const m=maqDe(v)||{}; const s=MG.dados[v]; const f=Object.assign({},MG_PAD,s||{});
+    if(!s){ const ve=valorEntradaNF(m); if(ve) f.nac=ve; if(+m.valorVenda) f.preco=+m.valorVenda; f.icmsV=m.estado==="PE"?7:4; }
+    MG.vin=v; MG.f=f; render(); };
+  // escolha do chassi
+  const lista=[...maquinas].sort((a,b)=>String(a.modelo).localeCompare(String(b.modelo))||String(a.vin).localeCompare(String(b.vin)));
+  const dl=el("datalist",{id:"mg-lista"}, ...lista.map(m=>el("option",{value:rot(m)})));
+  const busca=el("input",{type:"text",placeholder:"Digite o chassi, o modelo ou o cliente",style:"flex:1;min-width:240px",value:MG.vin&&maqDe(MG.vin)?rot(maqDe(MG.vin)):""});
+  busca.setAttribute("list","mg-lista");
+  busca.onchange=()=>{ const v=busca.value.split(" · ")[0].trim().toUpperCase(); if(maqDe(v)) iniciar(v); };
+  box.append(el("div",{class:"panel",style:"margin:0 0 14px"}, el("div",{class:"section-title",style:"margin-top:0"},"1. Escolha o chassi"),
+    el("div",{style:"display:flex;gap:8px;flex-wrap:wrap"}, busca, dl)));
+  if(MG.vin&&MG.f){
+    const m=maqDe(MG.vin)||{vin:MG.vin}, f=MG.f;
+    const out=el("div",{});
+    const campo=(k,rotulo,ajuda,opcoes)=>{ let i;
+      if(opcoes){ i=el("select",{}, ...opcoes.map(([v,l])=>el("option",{value:v,selected:String(f[k])===String(v)},l))); if(!opcoes.some(([v])=>String(v)===String(f[k]))) i.append(el("option",{value:f[k],selected:true},String(f[k]).replace(".",",")+"%")); }
+      else { i=el("input",{type:"text",inputMode:"decimal",value:f[k]===""?"":String(f[k]).replace(".",","),placeholder:"0"}); }
+      i.oninput=i.onchange=()=>{ f[k]=i.value; desenhar(); };
+      return el("label",{class:"sub",style:"display:flex;flex-direction:column;gap:4px"}, rotulo, i, ajuda?el("span",{style:"font-size:11px"},ajuda):null); };
+    const grade=(...xs)=>el("div",{style:"display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:8px"},...xs);
+    box.append(el("div",{class:"panel",style:"margin:0 0 14px"},
+      el("div",{class:"section-title",style:"margin-top:0"},"2. Entrada — Rodoap Máquinas (AL, lucro real)"),
+      el("div",{class:"sub"},String(m.modelo||"").toUpperCase()+" · chassi "+m.vin+(MG.dados[m.vin]?" · custo salvo":" · ainda sem custo salvo")),
+      grade(campo("nac","Valor nacionalizado (R$)","NF de entrada da importação, valor da máquina"),
+        campo("pis","PIS a crédito (R$)","Da NF de entrada; se tiver várias máquinas, a parte desta"),
+        campo("cofins","COFINS a crédito (R$)","Idem, proporcional por máquina"),
+        campo("cmv","CMV complementar (R$)","Planilha de apuração do CMV"),
+        campo("armaz","Armazenagem no terminal (R$)","Planilha de apuração do CMV"),
+        campo("icmsT","ICMS da transferência",null,[[4,"4% (normal)"],[12,"12% (ex-tarifário)"]]),
+        campo("pago","ICMS efetivamente pago (%)","Deságio do precatório; padrão 20%"),
+        campo("divT","Divisor da NF de transferência (%)","Padrão 90% (NF = valor ÷ 0,90)"))));
+    box.append(el("div",{class:"panel",style:"margin:0 0 14px"},
+      el("div",{class:"section-title",style:"margin-top:0"},"3. Venda ao cliente — Rodomáquinas (lucro presumido)"),
+      grade(campo("preco","Preço de venda (R$)",+m.valorVenda?"Valor da NF de venda: "+brl(m.valorVenda):null),
+        campo("icmsV","ICMS da venda",null,[[7,"7% (venda em PE)"],[4,"4% (fora de PE)"],[12,"12%"],[0,"0%"]]),
+        campo("comis","Comissão de vendas (%)"), campo("frete","Frete (%)"), campo("mc","Margem de contribuição (%)"), campo("banco","Comissão banco Randon (%)"),
+        campo("pisV","PIS (%)"), campo("cofinsV","COFINS (%)"), campo("irpj","IRPJ (%)","8,8% × 25% = 2,2%"), campo("csll","CSLL (%)","13,2% × 9% = 1,188%"),
+        campo("alvo","Margem desejada (%)","Para calcular o preço sugerido"))));
+    box.append(out);
+    const msg=el("span",{class:"sub"});
+    box.append(el("div",{style:"display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 18px"},
+      el("button",{class:"btn primary",onclick:async e=>{ const b=e.target; b.disabled=true; msg.textContent="Salvando…";
+        try{ await mgCarregar(true); const novo=Object.assign({},MG.dados,{[m.vin]:Object.assign({},f,{modelo:String(m.modelo||"").toUpperCase(),em:new Date().toISOString(),por:SESSAO&&SESSAO.usuario||""})});
+          await api("central:set",{path:"app/margens",data:{itens:novo}}); MG.dados=novo; render(); return; }
+        catch(err){ msg.textContent="Não salvou: "+(err.message||err); } b.disabled=false; }},"Salvar neste chassi"),
+      el("button",{class:"btn ghost",onclick:()=>{ MG.vin=""; MG.f=null; render(); }},"Fechar"), msg));
+    const desenhar=()=>{ const r=mgCalc(f); out.innerHTML="";
+      const cor=v=>v<0?"color:#c2452d":"";
+      out.append(el("div",{class:"kpis tot"},
+        ...[[brl(r.total),"Margem do chassi (lucro do grupo)",r.total],[r.preco?pct(r.pct):"–","Margem sobre o preço de venda",r.total],[r.preco?pct(r.pctAntes):"–","Margem antes de IRPJ/CSLL",r.antesIR],[brl(r.custoPE),"Custo da máquina na Rodomáquinas (PE)",1],[r.precoAlvo?brl(r.precoAlvo):"–","Preço para "+String(f.alvo).replace(".",",")+"% de margem na venda",1]]
+          .map(([n,l,v])=>el("div",{class:"kpi",style:"cursor:default"}, el("div",{class:"n",style:"font-size:20px;"+cor(v)},n), el("div",{class:"l"},l)))));
+      const tr=(a,b,c,forte)=>el("tr",{style:forte?"font-weight:700;border-top:1px solid var(--line)":""}, el("td",{},a), el("td",{style:"text-align:right;white-space:nowrap"},c==null?"":c), el("td",{style:"text-align:right;white-space:nowrap"},b));
+      const t=el("table",{class:"tbl",style:"width:100%;border-collapse:collapse;font-size:14px"},
+        el("thead",{}, el("tr",{}, el("th",{style:"text-align:left"},"Linha"), el("th",{style:"text-align:right"},"%"), el("th",{style:"text-align:right"},"R$"))),
+        el("tbody",{},
+          tr("Rodoap Máquinas (AL)","",null,true),
+          tr("Valor nacionalizado",brl(r.nac)), tr("(−) PIS e COFINS a crédito, (+) CMV e armazenagem → custo em AL",brl(r.custoAL)),
+          tr("NF de transferência para a Rodomáquinas",brl(r.nfT)), tr("ICMS destacado",brl(r.icmsDest),pct(mgNum(f.icmsT)/100)), tr("ICMS efetivamente pago",brl(r.icmsPago),pct(mgNum(f.pago)/100)),
+          tr("PIS + COFINS a débito",brl(r.pisT+r.cofT)), tr("IRPJ + CSLL",brl(r.irT+r.csT)), tr("Lucro Rodoap Máquinas",brl(r.lucro1),r.nfT?pct(r.lucro1/r.nfT):null,true),
+          tr("Rodomáquinas (venda ao cliente)","",null,true),
+          tr("Preço de venda",brl(r.preco)), tr("Custo da máquina (NF de transferência − ICMS)",brl(r.custoPE)),
+          ...r.linhas2.filter(x=>x[1]).map(([nome,pc,v])=>tr(nome,brl(v),pct(pc))),
+          tr("Lucro Rodomáquinas",brl(r.lucro2),r.preco?pct(r.lucro2/r.preco):null,true),
+          tr("Margem do chassi (Rodoap Máquinas + Rodomáquinas)",brl(r.total),r.preco?pct(r.pct):null,true)));
+      out.append(el("div",{class:"panel",style:"margin:0 0 14px;overflow-x:auto"}, el("div",{class:"section-title",style:"margin-top:0"},"Resultado"), t,
+        el("div",{class:"sub",style:"margin-top:8px"},"Mesmas contas da planilha de formação de preço. Os percentuais da venda incidem sobre o preço de venda.")));
+    };
+    desenhar();
+  }
+  // margens salvas
+  const vins=Object.keys(MG.dados);
+  if(vins.length){
+    const linhas=vins.map(v=>{ const m=maqDe(v)||{vin:v,modelo:MG.dados[v].modelo}; const r=mgCalc(MG.dados[v]); return {v,m,r}; }).sort((a,b)=>b.r.pct-a.r.pct);
+    box.append(el("div",{class:"panel",style:"margin:0 0 14px;overflow-x:auto"}, el("div",{class:"section-title",style:"margin-top:0"},"Margens salvas por chassi"),
+      el("table",{class:"tbl",style:"width:100%;border-collapse:collapse;font-size:14px"},
+        el("thead",{}, el("tr",{}, ...["Chassi","Modelo","Cliente","Preço","Custo (PE)","Margem","%"].map((h,i)=>el("th",{style:"text-align:"+(i>2?"right":"left")},h)))),
+        el("tbody",{}, ...linhas.map(({v,m,r})=>el("tr",{style:"cursor:pointer",onclick:()=>{ MG.vin=v; MG.f=Object.assign({},MG_PAD,MG.dados[v]); render(); window.scrollTo(0,0); }},
+          el("td",{},v), el("td",{},String(m.modelo||"").toUpperCase()), el("td",{},m.cliente||"em estoque"),
+          el("td",{style:"text-align:right"},r.preco?brl(r.preco):"–"), el("td",{style:"text-align:right"},brl(r.custoPE)),
+          el("td",{style:"text-align:right"+(r.total<0?";color:#c2452d":"")},r.preco?brl(r.total):"–"), el("td",{style:"text-align:right"},r.preco?pct(r.pct):"–")))))));
+  } else box.append(el("div",{class:"sub"},"Nenhum custo salvo ainda. Escolha um chassi, preencha os valores da NF de entrada e clique em Salvar neste chassi."));
 }
 
 // evita que soltar um arquivo fora da área abra o arquivo no navegador
