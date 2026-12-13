@@ -444,7 +444,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-13g";
+const APP_VERSAO="2026-12-13h";
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 // atualização automática: se houver versão nova publicada, limpa o cache e recarrega uma vez
 async function checarVersao(){
@@ -2047,8 +2047,11 @@ async function mgCarregar(forcar){
 const MG_PAD={nac:"",pis:"",cofins:"",cmv:"",armaz:"",icmsT:4,divT:90,pago:20, preco:"",icmsV:7,pisV:0,cofinsV:0,irpj:2.2,csll:1.188,comis:1.5,mc:1,frete:1,banco:0,alvo:33};
 function mgNum(s){ s=String(s==null?"":s).trim().replace(/[R$\s%]/g,""); if(!s) return 0; if(s.includes(",")) s=s.replace(/\./g,"").replace(",","."); return +s||0; }
 const MG_FIXO={divT:90,pago:20,pisV:0,cofinsV:0,irpj:2.2,csll:1.188}; // impostos fixos (planilha de formação de preço)
+const MG_EX=/^FR(18|30|36|60)(?!\d)/; // modelos com ex-tarifário: ICMS de transferência 12%
+const mgEx=mod=>MG_EX.test(String(mod||"").toUpperCase().replace(/[\s-]/g,""));
 function mgCalc(f){
   f=Object.assign({},f,MG_FIXO);
+  if(f.modelo) f.icmsT=mgEx(f.modelo)?12:4;
   const n=k=>mgNum(f[k]), p=k=>mgNum(f[k])/100;
   const nac=n("nac"), custoAL=nac-n("pis")-n("cofins")+n("cmv")+n("armaz");
   const nfT=p("divT")?nac/p("divT"):0, icmsDest=nfT*p("icmsT"), icmsPago=icmsDest*p("pago");
@@ -2060,7 +2063,7 @@ function mgCalc(f){
   const desp2=linhas2.reduce((t,x)=>t+x[2],0), lucro2=preco-custoPE-desp2;
   const somaPc=L.reduce((t,x)=>t+x[1],0), alvo=p("alvo"), precoAlvo=(1-somaPc-alvo)>0?custoPE/(1-somaPc-alvo):0;
   const total=lucro1+lucro2, antesIR=total+irT+csT+preco*(p("irpj")+p("csll"));
-  return {nac,custoAL,nfT,icmsDest,icmsPago,pisT,cofT,irT,csT,lucro1,custoPE,preco,linhas2,lucro2,total,antesIR,precoAlvo,pct:preco?total/preco:0,pctAntes:preco?antesIR/preco:0};
+  return {icmsT:mgNum(f.icmsT),nac,custoAL,nfT,icmsDest,icmsPago,pisT,cofT,irT,csT,lucro1,custoPE,preco,linhas2,lucro2,total,antesIR,precoAlvo,pct:preco?total/preco:0,pctAntes:preco?antesIR/preco:0};
 }
 function viewMargem(main){
   if(!DIR()){ main.append(el("div",{class:"empty"},"O simulador de margem é só da diretoria.")); return; }
@@ -2072,7 +2075,7 @@ function viewMargem(main){
   if(MG.vin&&vendida(maqDe(MG.vin))){ MG.vin=""; MG.f=null; }
   const rot=m=>m.vin+" · "+String(m.modelo||"").toUpperCase()+" · "+(m.situacao==="estoque"||!m.cliente?"em estoque"+(m.loja?" ("+m.loja+")":""):m.cliente);
   const valorEntradaNF=m=>{ const d=(m.docs||[]).filter(x=>x.tipo==="NF entrada"&&+x.valor).sort((a,b)=>String(b.data).localeCompare(String(a.data)))[0]; return d?+d.valor:0; };
-  const iniciar=v=>{ const m=maqDe(v)||{}; const s=MG.dados[v]; const f=Object.assign({},MG_PAD,s||{});
+  const iniciar=v=>{ const m=maqDe(v)||{}; const s=MG.dados[v]; const f=Object.assign({},MG_PAD,s||{}); f.modelo=String(m.modelo||f.modelo||"").toUpperCase();
     if(!s){ const ve=valorEntradaNF(m); if(ve) f.nac=ve; if(+m.valorVenda) f.preco=+m.valorVenda; f.icmsV=m.estado==="PE"?7:4; }
     MG.vin=v; MG.f=f; render(); };
   // escolha do chassi
@@ -2101,7 +2104,7 @@ function viewMargem(main){
         campo("cofins","COFINS a crédito (R$)","Idem, proporcional por máquina"),
         campo("cmv","CMV complementar (R$)","Planilha de apuração do CMV"),
         campo("armaz","Armazenagem no terminal (R$)","Planilha de apuração do CMV"),
-        campo("icmsT","ICMS da transferência",null,[[4,"4% (normal)"],[12,"12% (ex-tarifário)"]]),
+        fixo("ICMS da transferência", mgEx(f.modelo)?"12% (ex-tarifário: "+f.modelo+")":"4% (sem ex-tarifário)"),
         fixo("ICMS efetivamente pago","20% do destacado (precatório)"),
         fixo("NF de transferência","valor ÷ 0,90"),
         fixo("PIS e COFINS a débito","2% + 9,6% sobre 51,9% da NF"),
@@ -2132,7 +2135,7 @@ function viewMargem(main){
         el("tbody",{},
           tr("Rodoap Máquinas (AL)","",null,true),
           tr("Valor nacionalizado",brl(r.nac)), tr("(−) PIS e COFINS a crédito, (+) CMV e armazenagem → custo em AL",brl(r.custoAL)),
-          tr("NF de transferência para a Rodomáquinas",brl(r.nfT)), tr("ICMS destacado",brl(r.icmsDest),pct(mgNum(f.icmsT)/100)), tr("ICMS efetivamente pago",brl(r.icmsPago),pct(mgNum(f.pago)/100)),
+          tr("NF de transferência para a Rodomáquinas",brl(r.nfT)), tr("ICMS destacado",brl(r.icmsDest),pct(r.icmsT/100)), tr("ICMS efetivamente pago",brl(r.icmsPago),pct(mgNum(f.pago)/100)),
           tr("PIS + COFINS a débito",brl(r.pisT+r.cofT)), tr("IRPJ + CSLL",brl(r.irT+r.csT)), tr("Lucro Rodoap Máquinas",brl(r.lucro1),r.nfT?pct(r.lucro1/r.nfT):null,true),
           tr("Rodomáquinas (venda ao cliente)","",null,true),
           tr("Preço de venda",brl(r.preco)), tr("Custo da máquina (NF de transferência − ICMS)",brl(r.custoPE)),
@@ -2151,7 +2154,7 @@ function viewMargem(main){
     box.append(el("div",{class:"panel",style:"margin:0 0 14px;overflow-x:auto"}, el("div",{class:"section-title",style:"margin-top:0"},"Margens salvas — máquinas em estoque"),
       el("table",{class:"tbl",style:"width:100%;border-collapse:collapse;font-size:14px"},
         el("thead",{}, el("tr",{}, ...["Chassi","Modelo","Loja","Preço","Custo (PE)","Margem","%"].map((h,i)=>el("th",{style:"text-align:"+(i>2?"right":"left")},h)))),
-        el("tbody",{}, ...linhas.map(({v,m,r})=>el("tr",{style:"cursor:pointer",onclick:()=>{ MG.vin=v; MG.f=Object.assign({},MG_PAD,MG.dados[v]); render(); window.scrollTo(0,0); }},
+        el("tbody",{}, ...linhas.map(({v,m,r})=>el("tr",{style:"cursor:pointer",onclick:()=>{ MG.vin=v; MG.f=Object.assign({},MG_PAD,MG.dados[v],{modelo:String((maqDe(v)||{}).modelo||MG.dados[v].modelo||"").toUpperCase()}); render(); window.scrollTo(0,0); }},
           el("td",{},v), el("td",{},String(m.modelo||"").toUpperCase()), el("td",{},m.loja||(maqDe(v)?"em estoque":"a lançar no estoque")),
           el("td",{style:"text-align:right"},r.preco?brl(r.preco):"–"), el("td",{style:"text-align:right"},brl(r.custoPE)),
           el("td",{style:"text-align:right"+(r.total<0?";color:#c2452d":"")},r.preco?brl(r.total):"–"), el("td",{style:"text-align:right"},r.preco?pct(r.pct):"–")))))));
