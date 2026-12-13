@@ -150,6 +150,7 @@ body{min-height:100vh;display:flex;flex-direction:column} body>.wrap{width:100%;
 .topbar .friday b{color:var(--brand)}
 .topbar .btn.ghost{background:rgba(255,255,255,.95);border-color:transparent}
 .topbar .sync{background:#fff}
+body.modo-com .wrap{max-width:none;padding:0} body.modo-com #crumbs, body.modo-com .rodape{display:none}
 .modbar{background:#fff;border-bottom:1px solid var(--line)}.modbar.hidden{display:none}
 .modbar .in{max-width:1000px;margin:0 auto;padding:8px 16px 8px 40px;display:flex;gap:8px;flex-wrap:wrap}
 .modbar a,.modbar button{font:600 14px var(--body);color:var(--ink);text-decoration:none;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer}
@@ -206,12 +207,13 @@ table.t .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowr
       <button class="btn ghost" id="btn-sair" onclick="sair()">Sair</button>
     </div>
   </div></div>
-<div class="modbar hidden" id="modbar"><div class="in"><button id="mod-pos" class="on" onclick="go({v:'home'})">Pós-venda</button><a id="mod-com" href="comercial.html">Comercial</a><button id="mod-dash" onclick="go({v:'dash'})">Dashboards</button></div></div>
+<div class="modbar hidden" id="modbar"><div class="in"><button id="mod-pos" class="on" onclick="go({v:'home'})">Pós-venda</button><button id="mod-com" onclick="go({v:'comercial'})">Comercial</button><button id="mod-dash" onclick="go({v:'dash'})">Dashboards</button></div></div>
 <div class="wrap">
   <nav class="crumbs" id="crumbs" aria-label="Caminho"></nav>
   <div id="conn" class="note hidden"></div>
   <main id="main"><div class="empty">Carregando…</div></main>
 </div>
+<div id="com-host" style="display:none"></div>
 <div class="rodape" aria-hidden="true"><div class="g1"></div><div class="g2"></div><div class="y"><img src="logo-lovol.png" alt=""></div></div>
 
 <script>
@@ -442,7 +444,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-13a";
+const APP_VERSAO="2026-12-13b";
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 // atualização automática: se houver versão nova publicada, limpa o cache e recarrega uma vez
 async function checarVersao(){
@@ -571,7 +573,7 @@ function aplicarEscopo(){
   else if(semAcesso){ maquinas=[]; lancs=[]; clientes=[]; }
   else { maquinas=allM; lancs=allL; clientes=allC; }
 }
-let maquinas=[], lancs=[], nav=(location.hash==="#dash"?{v:"dash"}:{v:"home"}), editing=null, curSlot=null, loadedM=false, loadedL=false;
+let maquinas=[], lancs=[], nav=(location.hash==="#dash"?{v:"dash"}:location.hash==="#comercial"?{v:"comercial"}:{v:"home"}), editing=null, curSlot=null, loadedM=false, loadedL=false;
 
 function el(tag, attrs={}, ...kids){
   const e=document.createElement(tag);
@@ -637,6 +639,7 @@ function crumbs(){
   if(nav.v==="painel") parts.push(["Painel de faturamento",null]);
   if(nav.v==="analise") parts.push(["Análise de pós-venda",null]);
   if(nav.v==="dash") parts.push(["Dashboards",null]);
+  if(nav.v==="comercial") parts.push(["Comercial",null]);
   if(nav.v==="importar") parts.push(["Importar fotos do Drive",null]);
   if(nav.v==="acessos") parts.push(["Acessos das lojas",null]);
   if(nav.v==="contatos") parts.push(["Contatos da semana",null]);
@@ -657,7 +660,7 @@ function crumbs(){
 
 function render(){
   crumbs();
-  try{ const mb=$("modbar"); if(mb){ mb.classList.toggle("hidden",!PODE_ANALISE()); $("mod-pos").classList.toggle("on",nav.v!=="dash"); $("mod-dash").classList.toggle("on",nav.v==="dash"); } }catch(_){}
+  try{ const mb=$("modbar"); if(mb){ mb.classList.toggle("hidden",!PODE_ANALISE()); $("mod-pos").classList.toggle("on",nav.v!=="dash"&&nav.v!=="comercial"); $("mod-dash").classList.toggle("on",nav.v==="dash"); $("mod-com").classList.toggle("on",nav.v==="comercial"); document.body.classList.toggle("modo-com",nav.v==="comercial"); const ch=$("com-host"); if(ch) ch.style.display=nav.v==="comercial"?"block":"none"; try{ history.replaceState(null,"",nav.v==="dash"?"#dash":nav.v==="comercial"?"#comercial":location.pathname); }catch(_){} } }catch(_){}
   const main=$("main"); main.innerHTML="";
   if(!db){ main.append(el("div",{class:"empty"},"Para ver e lançar, abra este aplicativo pelo link do claude.ai, com sua conta da Rodoap.")); return; }
   if(!(loadedM&&loadedL&&loadedA)){ main.append(el("div",{class:"empty"},"Carregando máquinas e lançamentos…")); return; }
@@ -666,7 +669,7 @@ function render(){
   if(MEC() && ["nf","contatos","pesquisas","acessos","novaMaq","fila","importar","envios"].includes(nav.v)) nav={v:"home"};
   if(!CENTRAL() && nav.v==="envios") nav={v:"home"};
   if(MEC() && nav.v==="cliente") nav={...nav,aba:"maquinas"};
-  ({home:viewHome, estado:viewEstado, cliente:viewCliente, maquina:viewMaquina, cat:viewCat, lanc:viewLanc, fila:viewFila, novaMaq:viewNovaMaq, importar:viewImportar, nf:viewNF, envios:viewEnvios, acessos:viewAcessos, contatos:viewContatos, pesquisas:viewPesquisas, painel:viewPainel, analise:viewAnalise, dash:viewDash}[nav.v]||viewHome)(main);
+  ({home:viewHome, estado:viewEstado, cliente:viewCliente, maquina:viewMaquina, cat:viewCat, lanc:viewLanc, fila:viewFila, novaMaq:viewNovaMaq, importar:viewImportar, nf:viewNF, envios:viewEnvios, acessos:viewAcessos, contatos:viewContatos, pesquisas:viewPesquisas, painel:viewPainel, analise:viewAnalise, dash:viewDash, comercial:viewComercial}[nav.v]||viewHome)(main);
 }
 
 // ---------- telas ----------
@@ -1934,6 +1937,13 @@ function viewPainel(main){
     for(const x of semV) p.append(el("div",{style:"padding:4px 0;border-top:1px solid var(--line)"}, el("a",{href:"#",onclick:e=>{e.preventDefault(); go({v:"maquina",uf:x.uf,cliente:x.m.cliente,vin:x.m.vin});}}, x.m.cliente+" · "+x.modelo+" · "+x.m.vin)));
     main.append(p);
   }
+}
+
+// ---------- Comercial (estoque, importação, vendas, propostas) dentro do app ----------
+function viewComercial(main){
+  if(!PODE_ANALISE()){ main.append(el("div",{class:"empty"},"Só a diretoria e o login geral veem o comercial por enquanto.")); return; }
+  const host=$("com-host"); if(!host) return;
+  if(!host.firstChild) host.append(el("iframe",{src:"comercial.html?embed=1",title:"Comercial",style:"width:100%;border:0;display:block;height:calc(100vh - 150px);min-height:600px"}));
 }
 
 // ---------- Dashboards (diretoria e login geral) ----------
