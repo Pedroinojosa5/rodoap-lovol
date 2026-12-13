@@ -444,7 +444,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-13e";
+const APP_VERSAO="2026-12-13f";
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 // atualização automática: se houver versão nova publicada, limpa o cache e recarrega uma vez
 async function checarVersao(){
@@ -2066,18 +2066,20 @@ function viewMargem(main){
   if(!MG.dados){ box.append(el("div",{class:"empty"},"Carregando custos salvos…")); mgCarregar().then(()=>{ if(nav.v==="dash"&&nav.aba==="margem") render(); }).catch(e=>{ box.innerHTML=""; box.append(el("div",{class:"note bad"},"Não consegui ler os custos salvos: "+(e.message||e))); }); return; }
   const pct=v=>(v*100).toFixed(1).replace(".",",")+"%";
   const maqDe=v=>maquinas.find(m=>m.vin===v);
+  const vendida=m=>!!(m&&m.cliente&&m.situacao!=="estoque"); // já faturada: fora do simulador
+  if(MG.vin&&vendida(maqDe(MG.vin))){ MG.vin=""; MG.f=null; }
   const rot=m=>m.vin+" · "+String(m.modelo||"").toUpperCase()+" · "+(m.situacao==="estoque"||!m.cliente?"em estoque"+(m.loja?" ("+m.loja+")":""):m.cliente);
   const valorEntradaNF=m=>{ const d=(m.docs||[]).filter(x=>x.tipo==="NF entrada"&&+x.valor).sort((a,b)=>String(b.data).localeCompare(String(a.data)))[0]; return d?+d.valor:0; };
   const iniciar=v=>{ const m=maqDe(v)||{}; const s=MG.dados[v]; const f=Object.assign({},MG_PAD,s||{});
     if(!s){ const ve=valorEntradaNF(m); if(ve) f.nac=ve; if(+m.valorVenda) f.preco=+m.valorVenda; f.icmsV=m.estado==="PE"?7:4; }
     MG.vin=v; MG.f=f; render(); };
   // escolha do chassi
-  const lista=[...maquinas].sort((a,b)=>String(a.modelo).localeCompare(String(b.modelo))||String(a.vin).localeCompare(String(b.vin)));
+  const lista=maquinas.filter(m=>!vendida(m)).sort((a,b)=>String(a.modelo).localeCompare(String(b.modelo))||String(a.vin).localeCompare(String(b.vin)));
   const dl=el("datalist",{id:"mg-lista"}, ...lista.map(m=>el("option",{value:rot(m)})));
   const busca=el("input",{type:"text",placeholder:"Digite o chassi, o modelo ou o cliente",style:"flex:1;min-width:240px",value:MG.vin&&maqDe(MG.vin)?rot(maqDe(MG.vin)):""});
   busca.setAttribute("list","mg-lista");
   busca.onchange=()=>{ const v=busca.value.split(" · ")[0].trim().toUpperCase(); if(maqDe(v)) iniciar(v); };
-  box.append(el("div",{class:"panel",style:"margin:0 0 14px"}, el("div",{class:"section-title",style:"margin-top:0"},"1. Escolha o chassi"),
+  box.append(el("div",{class:"panel",style:"margin:0 0 14px"}, el("div",{class:"section-title",style:"margin-top:0"},"1. Escolha o chassi"), el("div",{class:"sub",style:"margin-bottom:8px"},"Só máquinas em estoque ("+lista.length+"). As vendidas já foram faturadas e ficam fora do simulador."),
     el("div",{style:"display:flex;gap:8px;flex-wrap:wrap"}, busca, dl)));
   if(MG.vin&&MG.f){
     const m=maqDe(MG.vin)||{vin:MG.vin}, f=MG.f;
@@ -2138,14 +2140,14 @@ function viewMargem(main){
     desenhar();
   }
   // margens salvas
-  const vins=Object.keys(MG.dados);
+  const vins=Object.keys(MG.dados).filter(v=>!vendida(maqDe(v)));
   if(vins.length){
     const linhas=vins.map(v=>{ const m=maqDe(v)||{vin:v,modelo:MG.dados[v].modelo}; const r=mgCalc(MG.dados[v]); return {v,m,r}; }).sort((a,b)=>b.r.pct-a.r.pct);
-    box.append(el("div",{class:"panel",style:"margin:0 0 14px;overflow-x:auto"}, el("div",{class:"section-title",style:"margin-top:0"},"Margens salvas por chassi"),
+    box.append(el("div",{class:"panel",style:"margin:0 0 14px;overflow-x:auto"}, el("div",{class:"section-title",style:"margin-top:0"},"Margens salvas — máquinas em estoque"),
       el("table",{class:"tbl",style:"width:100%;border-collapse:collapse;font-size:14px"},
-        el("thead",{}, el("tr",{}, ...["Chassi","Modelo","Cliente","Preço","Custo (PE)","Margem","%"].map((h,i)=>el("th",{style:"text-align:"+(i>2?"right":"left")},h)))),
+        el("thead",{}, el("tr",{}, ...["Chassi","Modelo","Loja","Preço","Custo (PE)","Margem","%"].map((h,i)=>el("th",{style:"text-align:"+(i>2?"right":"left")},h)))),
         el("tbody",{}, ...linhas.map(({v,m,r})=>el("tr",{style:"cursor:pointer",onclick:()=>{ MG.vin=v; MG.f=Object.assign({},MG_PAD,MG.dados[v]); render(); window.scrollTo(0,0); }},
-          el("td",{},v), el("td",{},String(m.modelo||"").toUpperCase()), el("td",{},m.cliente||"em estoque"),
+          el("td",{},v), el("td",{},String(m.modelo||"").toUpperCase()), el("td",{},m.loja||(maqDe(v)?"em estoque":"a lançar no estoque")),
           el("td",{style:"text-align:right"},r.preco?brl(r.preco):"–"), el("td",{style:"text-align:right"},brl(r.custoPE)),
           el("td",{style:"text-align:right"+(r.total<0?";color:#c2452d":"")},r.preco?brl(r.total):"–"), el("td",{style:"text-align:right"},r.preco?pct(r.pct):"–")))))));
   } else box.append(el("div",{class:"sub"},"Nenhum custo salvo ainda. Escolha um chassi, preencha os valores da NF de entrada e clique em Salvar neste chassi."));
