@@ -444,7 +444,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-13c";
+const APP_VERSAO="2026-12-13d";
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 // atualização automática: se houver versão nova publicada, limpa o cache e recarrega uma vez
 async function checarVersao(){
@@ -1952,6 +1952,47 @@ function viewDash(main){
   const aba=nav.aba||"vendas";
   main.append(el("div",{class:"head"}, el("div",{}, el("h2",{},"Dashboards"), el("div",{class:"sub"},"Leituras de vendas de máquinas e de pós-venda, com os dados do app e do Krypto.")),
     el("div",{style:"display:flex;gap:8px;flex-wrap:wrap"}, ...[["vendas","Vendas de máquinas"],["posvenda","Pós-venda e peças"]].map(([k,l])=>el("button",{class:"btn "+(aba===k?"primary":"ghost"),onclick:()=>go({v:"dash",aba:k})},l)))));
+  // ---- filtros do dashboard (ficam salvos neste aparelho) ----
+  const LS=k=>{ try{ return JSON.parse(localStorage.getItem(k)||"null"); }catch(_){ return null; } }, SS=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(_){} };
+  const DF=viewDash.f||(viewDash.f=LS("dashFiltroAtual")||{});
+  const salvos=LS("dashFiltrosSalvos")||{};
+  const linhaDe=mod=>{ const x=String(mod||"").toUpperCase().replace(/\s/g,""); return /^FL/.test(x)?"Pá carregadeira":/^FR/.test(x)?"Escavadeira":/^FB/.test(x)?"Retroescavadeira":/^FY|^FS/.test(x)?"Rolo compactador":"Outros"; };
+  const lojaN=l=>String(l||"").replace(/\/\w\w$/,"").replace(/ dos Guararapes/,"").trim();
+  const ufL=l=>(String(l||"").match(/\/([A-Z]{2})$/)||[])[1]||"";
+  const vendidas=maquinas.filter(m=>m.cliente&&m.situacao!=="estoque");
+  const FT0=Array.isArray(window.FATUR)?window.FATUR:[];
+  const opc=arr=>[...new Set(arr.filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  const OP={uf:Object.keys(ESTADOS), loja:opc([...vendidas.map(m=>lojaN(m.loja)),...FT0.map(r=>lojaN(r[0]))]), vend:opc(vendidas.map(m=>m.vendedor)), linha:opc(vendidas.map(m=>linhaDe(m.modelo))), modelo:opc(vendidas.map(m=>String(m.modelo||"").toUpperCase())), tipo:["pecas","servicos"]};
+  const NOME={uf:"Estado",loja:"Loja",vend:"Vendedor",linha:"Linha",modelo:"Modelo",tipo:"Peças ou serviços",de:"De",ate:"Até"};
+  const rot=(k,v)=>k==="uf"?ESTADOS[v]||v:k==="tipo"?(v==="pecas"?"Peças":"Serviços"):v;
+  const ativo=()=>Object.keys(DF).filter(k=>DF[k]);
+  const aplicar=f=>{ viewDash.f=Object.assign({},f); SS("dashFiltroAtual",viewDash.f); render(); };
+  const painel=el("details",{class:"panel",style:"margin:0 0 14px",open:viewDash.aberto?true:null,ontoggle:e=>{ viewDash.aberto=e.target.open; }},
+    el("summary",{style:"cursor:pointer;font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap"}, "⚙ Filtros",
+      ativo().length? el("span",{class:"sub"}, ativo().map(k=>NOME[k]+": "+rot(k,DF[k])).join(" · ")) : el("span",{class:"sub"},"nenhum filtro (tudo)")));
+  const grade=el("div",{style:"display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-top:10px"});
+  const sel=(k,lista)=>{ const s=el("select",{"aria-label":NOME[k]}, el("option",{value:""},"Todos"), lista.map(v=>el("option",{value:v,selected:DF[k]===v},rot(k,v)))); s.onchange=()=>aplicar({...DF,[k]:s.value}); return el("label",{class:"sub",style:"display:flex;flex-direction:column;gap:4px"}, NOME[k], s); };
+  const mes=k=>{ const i=el("input",{type:"month",value:DF[k]||""}); i.onchange=()=>aplicar({...DF,[k]:i.value}); return el("label",{class:"sub",style:"display:flex;flex-direction:column;gap:4px"}, NOME[k]+" (mês)", i); };
+  grade.append(mes("de"),mes("ate"),sel("uf",OP.uf),sel("loja",OP.loja));
+  if((nav.aba||"vendas")==="vendas") grade.append(sel("vend",OP.vend),sel("linha",OP.linha),sel("modelo",OP.modelo)); else grade.append(sel("tipo",OP.tipo));
+  painel.append(grade);
+  const nomeIn=el("input",{type:"text",placeholder:"Nome do filtro (ex.: Bahia 2026)",style:"flex:1;min-width:180px"});
+  const salvar=()=>{ const n=nomeIn.value.trim(); if(!n) { nomeIn.focus(); return; } salvos[n]=Object.assign({},DF); SS("dashFiltrosSalvos",salvos); render(); };
+  painel.append(el("div",{style:"display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center"}, nomeIn,
+    el("button",{class:"btn primary",onclick:salvar},"Salvar filtro"), el("button",{class:"btn ghost",onclick:()=>aplicar({})},"Limpar")));
+  const nomes=Object.keys(salvos);
+  if(nomes.length) painel.append(el("div",{style:"display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center"}, el("span",{class:"sub"},"Meus filtros:"),
+    ...nomes.map(n=>el("span",{class:"pill",style:"display:inline-flex;gap:6px;align-items:center;background:var(--grey-soft);padding:4px 10px;font-size:13px"},
+      el("a",{href:"#",onclick:e=>{ e.preventDefault(); aplicar(salvos[n]); }}, n),
+      el("button",{title:"Apagar "+n,style:"border:0;background:none;cursor:pointer;color:var(--muted);font-size:14px;padding:0",onclick:()=>{ delete salvos[n]; SS("dashFiltrosSalvos",salvos); render(); }},"×")))));
+  main.append(painel);
+  // dados filtrados (valem para os gráficos e para as tabelas abaixo)
+  const noPer=d=>{ const m=String(d||"").slice(0,7); return (!DF.de||m>=DF.de)&&(!DF.ate||m<=DF.ate); };
+  const dataVm=m=>{ const d=(m.docs||[]).filter(x=>x.tipo==="NF venda"&&x.data).sort((a,b)=>a.data<b.data?1:-1)[0]; return String(m.vendidaEm||d?.data||"").slice(0,10); };
+  const okM=(m,comPer)=>(!DF.uf||m.estado===DF.uf)&&(!DF.loja||lojaN(m.loja)===DF.loja)&&(!DF.vend||m.vendedor===DF.vend)&&(!DF.linha||linhaDe(m.modelo)===DF.linha)&&(!DF.modelo||String(m.modelo||"").toUpperCase()===DF.modelo)&&(!comPer||!m.cliente||m.situacao==="estoque"||noPer(dataVm(m)));
+  const okF=(r,comPer)=>(!DF.uf||ufL(r[0])===DF.uf)&&(!DF.loja||lojaN(r[0])===DF.loja)&&(!DF.tipo||(r[7]==="servicos"?"servicos":"pecas")===DF.tipo)&&(!comPer||noPer(r[5]));
+  const M0=maquinas, F0=window.FATUR;
+  const comFiltro=fn=>{ maquinas=M0.filter(m=>okM(m,true)); window.FATUR=Array.isArray(F0)?F0.filter(r=>okF(r,true)):F0; try{ fn(); } finally { maquinas=M0; window.FATUR=F0; } };
   const MES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
   const k=v=>v>=1e6?(v/1e6).toFixed(1).replace(".",",")+" mi":v>=1e3?Math.round(v/1e3).toLocaleString("pt-BR")+" mil":Math.round(v).toLocaleString("pt-BR");
   const barras=(titulo,sub,series,cats,cores,fmt)=>{ // barras agrupadas por categoria
@@ -1967,30 +2008,30 @@ function viewDash(main){
   const kpis=arr=>{ const d=el("div",{class:"kpis tot"}); for(const [n,l] of arr) d.append(el("div",{class:"kpi"}, el("div",{class:"n",style:"font-size:20px"},n), el("div",{class:"l"},l))); return d; };
   if(aba==="vendas"){
     const dataV=m=>{ const d=(m.docs||[]).filter(x=>x.tipo==="NF venda"&&x.data).sort((a,b)=>a.data<b.data?1:-1)[0]; return (m.vendidaEm||d?.data||"").slice(0,10); };
-    const V=maquinas.filter(m=>m.cliente&&m.situacao!=="estoque").map(m=>({d:dataV(m),v:+m.valorVenda||0})).filter(x=>x.d);
+    const V=maquinas.filter(m=>m.cliente&&m.situacao!=="estoque"&&okM(m,false)).map(m=>({d:dataV(m),v:+m.valorVenda||0})).filter(x=>x.d);
     const anos=[...new Set(V.map(x=>x.d.slice(0,4)))].sort().slice(-3);
     const hoje=new Date(), anoA=String(hoje.getFullYear()), mesA=hoje.getMonth()+1;
     const soma=(a,f)=>V.filter(x=>x.d.startsWith(a)&&(!f||f(x))).reduce((t,x)=>t+x.v,0), cont=(a,f)=>V.filter(x=>x.d.startsWith(a)&&(!f||f(x))).length;
     const ytd=x=>+x.d.slice(5,7)<=mesA, anoP=String(+anoA-1);
-    const var_=(a,b)=>b?((a/b-1)*100).toFixed(0)+"%":"–";
+    const var_=(a,b)=>{ if(!b) return "–"; const p=Math.round((a/b-1)*100); return (p>0?"+":"")+p+"%"; };
     main.append(kpis([[brl(soma(anoA)),"Faturado em "+anoA],[String(cont(anoA)),"Máquinas vendidas em "+anoA],[cont(anoA)?brl(soma(anoA)/Math.max(1,cont(anoA,x=>x.v>0))):"–","Ticket médio "+anoA],[var_(soma(anoA,ytd),soma(anoP,ytd)),"Faturado vs. "+anoP+" (mesmo período)"]]));
     const cores=["#c9ced3","#8f99a2","#245078"];
     main.append(barras("Faturamento de máquinas por mês, ano a ano","Valor das NFs de venda; passe o mouse para ver o valor.",anos.map(a=>({nome:a,total:soma(a),vals:MES.map((_,i)=>soma(a+"-"+String(i+1).padStart(2,"0")))})),MES,cores.slice(-anos.length),v=>brl(v)));
     main.append(barras("Máquinas vendidas por mês, ano a ano",null,anos.map(a=>({nome:a,total:cont(a),vals:MES.map((_,i)=>cont(a+"-"+String(i+1).padStart(2,"0")))})),MES,cores.slice(-anos.length),v=>v+" máq."));
-    if(DIR()) viewPainel(main); else main.append(el("div",{class:"sub"},"O detalhamento com valores por vendedor e cliente fica no login da diretoria."));
+    if(DIR()) comFiltro(()=>viewPainel(main)); else main.append(el("div",{class:"sub"},"O detalhamento com valores por vendedor e cliente fica no login da diretoria."));
   } else {
-    const F=(window.FATUR||[]).map(r=>({loja:String(r[0]||""),cli:String(r[2]||""),d:String(r[5]||"").slice(0,10),v:+r[6]||0,t:r[7]==="servicos"?"servicos":"pecas"})).filter(x=>x.d);
+    const F=(window.FATUR||[]).filter(r=>okF(r,false)).map(r=>({loja:String(r[0]||""),cli:String(r[2]||""),d:String(r[5]||"").slice(0,10),v:+r[6]||0,t:r[7]==="servicos"?"servicos":"pecas"})).filter(x=>x.d);
     if(!F.length){ main.append(el("div",{class:"empty"},"Carregando o faturamento de pós-venda…")); return; }
-    const meses=[...new Set(F.map(x=>x.d.slice(0,7)))].sort().slice(-12);
+    const meses=[...new Set(F.filter(x=>noPer(x.d)).map(x=>x.d.slice(0,7)))].sort().slice(DF.de||DF.ate?0:-12);
     const s=(f)=>F.filter(f).reduce((t,x)=>t+x.v,0);
     const ult12=x=>meses.includes(x.d.slice(0,7));
     const tP=s(x=>ult12(x)&&x.t==="pecas"), tS=s(x=>ult12(x)&&x.t==="servicos");
     const nm=k=>{ const [a,m]=k.split("-"); return MES[+m-1]+"/"+a.slice(2); };
-    main.append(kpis([[brl(tP+tS),"Pós-venda nos últimos 12 meses"],[brl(tP),"Peças"],[brl(tS),"Serviços"],[(tP+tS?Math.round(tS/(tP+tS)*100):0)+"%","Participação de serviços"],[String(new Set(F.filter(ult12).map(x=>x.cli)).size),"Clientes que compraram"]]));
-    main.append(barras("Peças e serviços por mês (últimos 12 meses)","Faturamento do Krypto, separado em peças e serviços.",[{nome:"Peças",total:tP,vals:meses.map(m=>s(x=>x.d.startsWith(m)&&x.t==="pecas"))},{nome:"Serviços",total:tS,vals:meses.map(m=>s(x=>x.d.startsWith(m)&&x.t==="servicos"))}],meses.map(nm),["#ffc102","#245078"],v=>brl(v)));
+    main.append(kpis([[brl(tP+tS),"Pós-venda "+(DF.de||DF.ate?"no período escolhido":"nos últimos 12 meses")],[brl(tP),"Peças"],[brl(tS),"Serviços"],[(tP+tS?Math.round(tS/(tP+tS)*100):0)+"%","Participação de serviços"],[String(new Set(F.filter(ult12).map(x=>x.cli)).size),"Clientes que compraram"]]));
+    main.append(barras("Peças e serviços por mês ("+(DF.de||DF.ate?"período escolhido":"últimos 12 meses")+")","Faturamento do Krypto, separado em peças e serviços.",[{nome:"Peças",total:tP,vals:meses.map(m=>s(x=>x.d.startsWith(m)&&x.t==="pecas"))},{nome:"Serviços",total:tS,vals:meses.map(m=>s(x=>x.d.startsWith(m)&&x.t==="servicos"))}],meses.map(nm),["#ffc102","#245078"],v=>brl(v)));
     const lojas=[...new Set(F.filter(ult12).map(x=>x.loja))].sort((a,b)=>s(x=>ult12(x)&&x.loja===b)-s(x=>ult12(x)&&x.loja===a));
-    main.append(barras("Peças e serviços por loja (últimos 12 meses)",null,[{nome:"Peças",vals:lojas.map(l=>s(x=>ult12(x)&&x.loja===l&&x.t==="pecas"))},{nome:"Serviços",vals:lojas.map(l=>s(x=>ult12(x)&&x.loja===l&&x.t==="servicos"))}],lojas.map(l=>l.replace(/\/\w\w$/,"")),["#ffc102","#245078"],v=>brl(v)));
-    viewAnalise(main);
+    main.append(barras("Peças e serviços por loja ("+(DF.de||DF.ate?"período escolhido":"últimos 12 meses")+")",null,[{nome:"Peças",vals:lojas.map(l=>s(x=>ult12(x)&&x.loja===l&&x.t==="pecas"))},{nome:"Serviços",vals:lojas.map(l=>s(x=>ult12(x)&&x.loja===l&&x.t==="servicos"))}],lojas.map(l=>l.replace(/\/\w\w$/,"")),["#ffc102","#245078"],v=>brl(v)));
+    comFiltro(()=>viewAnalise(main));
   }
 }
 
