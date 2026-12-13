@@ -444,7 +444,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-13i";
+const APP_VERSAO="2026-12-13j";
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 // atualização automática: se houver versão nova publicada, limpa o cache e recarrega uma vez
 async function checarVersao(){
@@ -2061,6 +2061,8 @@ const mgEx=mod=>MG_EX.test(String(mod||"").toUpperCase().replace(/[\s-]/g,""));
 // margem desejada do grupo (Rodoap Máquinas + Rodomáquinas) por linha
 function mgMeta(mod){ const x=String(mod||"").toUpperCase().replace(/[\s-]/g,""); const fr=x.match(/^FR(\d+)/);
   if(/^FL/.test(x)) return {linha:"Carregadeira",meta:35};
+  if(/^FB/.test(x)) return {linha:"Retroescavadeira",meta:15};
+  if(/^FY|^FS/.test(x)) return {linha:"Rolo compactador",meta:20};
   if(fr) return +fr[1]<80? {linha:"Mini escavadeira",meta:35} : {linha:"Escavadeira",meta:25};
   return null; }
 function mgCalc(f){
