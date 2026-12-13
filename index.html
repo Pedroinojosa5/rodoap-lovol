@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rodoap · Pós-venda LOVOL</title>
+<title>Central Rodoap Máquinas</title>
 <link rel="manifest" href="manifest.json?v=2">
 <meta name="theme-color" content="#8f99a2">
 <link rel="icon" href="icon-192.png?v=2">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="LOVOL Rodoap">
+<meta name="apple-mobile-web-app-title" content="Central Rodoap">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -196,8 +196,8 @@ table.t .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowr
       <img src="logo-rodoap.png" alt="Rodoap Máquinas">
       <span class="div"></span>
       <div>
-        <h1 id="home-link" title="Voltar ao início">Pós-venda <span>LOVOL</span></h1>
-        <div class="sub">Máquinas, revisões, garantias e clientes</div>
+        <h1 id="home-link" title="Voltar ao início">Central <span>Rodoap</span> Máquinas</h1>
+        <div class="sub">Pós-venda, comercial e dashboards</div>
       </div>
     </div>
     <div class="hdr-actions">
@@ -418,7 +418,7 @@ const DOWNLOADS_SHIM={ async save({filename,data,mime}){ const b=data instanceof
 
 /* ---------- login ---------- */
 function telaLogin(){
-  document.body.innerHTML=`<div class="topbar"><div class="in"><div class="brand"><img src="logo-rodoap.png" alt="Rodoap Máquinas"><span class="div"></span><div><h1>Pós-venda <span>LOVOL</span></h1><div class="sub">Acesso das lojas</div></div></div></div></div><div class="wrap login">
+  document.body.innerHTML=`<div class="topbar"><div class="in"><div class="brand"><img src="logo-rodoap.png" alt="Rodoap Máquinas"><span class="div"></span><div><h1>Central <span>Rodoap</span> Máquinas</h1><div class="sub">Acesso das lojas</div></div></div></div></div><div class="wrap login">
   <form id="flogin" class="panel" style="max-width:380px;margin:24px auto">
     <div class="f"><label for="lu">Usuário</label><input id="lu" autocomplete="username" autocapitalize="none" required></div>
     <div class="f" style="margin-top:10px"><label for="ls">Senha</label><input id="ls" type="password" autocomplete="current-password" required></div>
@@ -444,7 +444,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-13b";
+const APP_VERSAO="2026-12-13c";
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 // atualização automática: se houver versão nova publicada, limpa o cache e recarrega uma vez
 async function checarVersao(){

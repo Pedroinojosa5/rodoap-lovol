@@ -1,7 +1,7 @@
 {
- "name": "Rodoap · Pós-venda LOVOL",
- "short_name": "Rodoap LOVOL",
- "description": "Entregas técnicas, revisões, garantias, clientes e pós-venda das máquinas LOVOL da Rodoap",
+ "name": "Central Rodoap Máquinas",
+ "short_name": "Central Rodoap",
+ "description": "Pós-venda, comercial e dashboards da Rodoap Máquinas",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
