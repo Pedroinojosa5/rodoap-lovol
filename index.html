@@ -444,7 +444,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-13h";
+const APP_VERSAO="2026-12-13i";
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 // atualização automática: se houver versão nova publicada, limpa o cache e recarrega uma vez
 async function checarVersao(){
@@ -1747,6 +1747,15 @@ function painelNFs(m){
     el("span",{class:"sub"}, d.tipo==="NF venda"&&d.destinatario?" · "+d.destinatario : d.emitente?" · "+d.emitente:""),
     DIR()&&d.valor? el("span",{class:"sub"}," · "+brl(d.valor)) : null));
   if(DIR()&&m.valorVenda) p.append(el("div",{style:"margin-top:8px"}, el("b",{},"Valor da venda: "), brl(m.valorVenda), el("span",{class:"sub"}," · só a diretoria vê")));
+  if(DIR()&&m.valorVenda){ const mg=el("div",{style:"margin-top:4px"}); p.append(mg);
+    const mt=mgMeta(m.modelo);
+    mgCarregar().then(d=>{ const f=d[m.vin]; mg.innerHTML="";
+      if(!f){ mg.append(el("span",{class:"sub"},"Margem: sem custo de entrada salvo"+(mt?" · meta "+mt.meta+"% ("+mt.linha.toLowerCase()+")":""))); return; }
+      const r=mgCalc(Object.assign({},MG_PAD,f,{modelo:String(m.modelo||"").toUpperCase(),preco:+m.valorVenda}));
+      const meta=mt?mt.meta:mgNum(f.alvo), ok=r.pct*100>=meta;
+      mg.append(el("b",{},"Margem do grupo: "), brl(r.total)+" ("+(r.pct*100).toFixed(1).replace(".",",")+"%)",
+        el("span",{style:"margin-left:6px;font-weight:600;color:"+(ok?"#2e7d32":"#c2452d")}, (ok?"✓ ":"✗ ")+"meta "+meta+"%"+(mt?" ("+mt.linha.toLowerCase()+")":"")));
+    }).catch(()=>{}); }
   return p;
 }
 
@@ -2049,9 +2058,14 @@ function mgNum(s){ s=String(s==null?"":s).trim().replace(/[R$\s%]/g,""); if(!s) 
 const MG_FIXO={divT:90,pago:20,pisV:0,cofinsV:0,irpj:2.2,csll:1.188}; // impostos fixos (planilha de formação de preço)
 const MG_EX=/^FR(18|30|36|60)(?!\d)/; // modelos com ex-tarifário: ICMS de transferência 12%
 const mgEx=mod=>MG_EX.test(String(mod||"").toUpperCase().replace(/[\s-]/g,""));
+// margem desejada do grupo (Rodoap Máquinas + Rodomáquinas) por linha
+function mgMeta(mod){ const x=String(mod||"").toUpperCase().replace(/[\s-]/g,""); const fr=x.match(/^FR(\d+)/);
+  if(/^FL/.test(x)) return {linha:"Carregadeira",meta:35};
+  if(fr) return +fr[1]<80? {linha:"Mini escavadeira",meta:35} : {linha:"Escavadeira",meta:25};
+  return null; }
 function mgCalc(f){
   f=Object.assign({},f,MG_FIXO);
-  if(f.modelo) f.icmsT=mgEx(f.modelo)?12:4;
+  if(f.modelo){ f.icmsT=mgEx(f.modelo)?12:4; const mt=mgMeta(f.modelo); if(mt) f.alvo=mt.meta; }
   const n=k=>mgNum(f[k]), p=k=>mgNum(f[k])/100;
   const nac=n("nac"), custoAL=nac-n("pis")-n("cofins")+n("cmv")+n("armaz");
   const nfT=p("divT")?nac/p("divT"):0, icmsDest=nfT*p("icmsT"), icmsPago=icmsDest*p("pago");
@@ -2061,7 +2075,8 @@ function mgCalc(f){
   const L=[["ICMS da venda",p("icmsV")],["PIS",p("pisV")],["COFINS",p("cofinsV")],["IRPJ",p("irpj")],["CSLL",p("csll")],["Comissão de vendas",p("comis")],["Margem de contribuição",p("mc")],["Frete",p("frete")],["Comissão banco Randon",p("banco")]];
   const linhas2=L.map(([nome,pc])=>[nome,pc,preco*pc]);
   const desp2=linhas2.reduce((t,x)=>t+x[2],0), lucro2=preco-custoPE-desp2;
-  const somaPc=L.reduce((t,x)=>t+x[1],0), alvo=p("alvo"), precoAlvo=(1-somaPc-alvo)>0?custoPE/(1-somaPc-alvo):0;
+  const somaPc=L.reduce((t,x)=>t+x[1],0), alvo=p("alvo"); let precoAlvo=0; // preço em que lucro do grupo = meta × preço
+  { const d=1-somaPc-alvo; if(d>0) precoAlvo=(custoPE-lucro1)/d; }
   const total=lucro1+lucro2, antesIR=total+irT+csT+preco*(p("irpj")+p("csll"));
   return {icmsT:mgNum(f.icmsT),nac,custoAL,nfT,icmsDest,icmsPago,pisT,cofT,irT,csT,lucro1,custoPE,preco,linhas2,lucro2,total,antesIR,precoAlvo,pct:preco?total/preco:0,pctAntes:preco?antesIR/preco:0};
 }
@@ -2115,7 +2130,7 @@ function viewMargem(main){
         campo("icmsV","ICMS da venda",null,[[7,"7% (venda em PE)"],[4,"4% (fora de PE)"],[12,"12%"],[0,"0%"]]),
         campo("comis","Comissão de vendas (%)"), campo("frete","Frete (%)"), campo("mc","Margem de contribuição (%)"), campo("banco","Comissão banco Randon (%)"),
         fixo("IRPJ (lucro presumido)","2,2% (8,8% × 25%)"), fixo("CSLL (lucro presumido)","1,188% (13,2% × 9%)"), fixo("PIS e COFINS","0%"),
-        campo("alvo","Margem desejada (%)","Para calcular o preço sugerido"))));
+        mgMeta(f.modelo)? fixo("Margem desejada ("+mgMeta(f.modelo).linha.toLowerCase()+")", mgMeta(f.modelo).meta+"% do grupo") : campo("alvo","Margem desejada (%)","Para calcular o preço sugerido"))));
     box.append(out);
     const msg=el("span",{class:"sub"});
     box.append(el("div",{style:"display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 18px"},
@@ -2125,9 +2140,9 @@ function viewMargem(main){
         catch(err){ msg.textContent="Não salvou: "+(err.message||err); } b.disabled=false; }},"Salvar neste chassi"),
       el("button",{class:"btn ghost",onclick:()=>{ MG.vin=""; MG.f=null; render(); }},"Fechar"), msg));
     const desenhar=()=>{ const r=mgCalc(f); out.innerHTML="";
-      const cor=v=>v<0?"color:#c2452d":"";
+      const cor=v=>v==="ok"?"color:#2e7d32":v<0?"color:#c2452d":"";
       out.append(el("div",{class:"kpis tot"},
-        ...[[brl(r.total),"Margem do chassi (lucro do grupo)",r.total],[r.preco?pct(r.pct):"–","Margem sobre o preço de venda",r.total],[r.preco?pct(r.pctAntes):"–","Margem antes de IRPJ/CSLL",r.antesIR],[brl(r.custoPE),"Custo da máquina na Rodomáquinas (PE)",1],[r.precoAlvo?brl(r.precoAlvo):"–","Preço para "+String(f.alvo).replace(".",",")+"% de margem na venda",1]]
+        ...[[brl(r.total),"Margem do chassi (lucro do grupo)",r.total],[r.preco?pct(r.pct):"–","Margem do grupo · meta "+(mgMeta(f.modelo)?mgMeta(f.modelo).meta:mgNum(f.alvo))+"%",r.preco?(r.pct*100>=(mgMeta(f.modelo)?mgMeta(f.modelo).meta:mgNum(f.alvo))?"ok":-1):1],[r.preco?pct(r.pctAntes):"–","Margem antes de IRPJ/CSLL",r.antesIR],[brl(r.custoPE),"Custo da máquina na Rodomáquinas (PE)",1],[r.precoAlvo?brl(r.precoAlvo):"–","Preço para "+String(mgMeta(f.modelo)?mgMeta(f.modelo).meta:f.alvo).replace(".",",")+"% de margem do grupo",1]]
           .map(([n,l,v])=>el("div",{class:"kpi",style:"cursor:default"}, el("div",{class:"n",style:"font-size:20px;"+cor(v)},n), el("div",{class:"l"},l)))));
       const tr=(a,b,c,forte)=>el("tr",{style:forte?"font-weight:700;border-top:1px solid var(--line)":""}, el("td",{},a), el("td",{style:"text-align:right;white-space:nowrap"},c==null?"":c), el("td",{style:"text-align:right;white-space:nowrap"},b));
       const t=el("table",{class:"tbl",style:"width:100%;border-collapse:collapse;font-size:14px"},
@@ -2157,7 +2172,7 @@ function viewMargem(main){
         el("tbody",{}, ...linhas.map(({v,m,r})=>el("tr",{style:"cursor:pointer",onclick:()=>{ MG.vin=v; MG.f=Object.assign({},MG_PAD,MG.dados[v],{modelo:String((maqDe(v)||{}).modelo||MG.dados[v].modelo||"").toUpperCase()}); render(); window.scrollTo(0,0); }},
           el("td",{},v), el("td",{},String(m.modelo||"").toUpperCase()), el("td",{},m.loja||(maqDe(v)?"em estoque":"a lançar no estoque")),
           el("td",{style:"text-align:right"},r.preco?brl(r.preco):"–"), el("td",{style:"text-align:right"},brl(r.custoPE)),
-          el("td",{style:"text-align:right"+(r.total<0?";color:#c2452d":"")},r.preco?brl(r.total):"–"), el("td",{style:"text-align:right"},r.preco?pct(r.pct):"–")))))));
+          el("td",{style:"text-align:right"+(r.total<0?";color:#c2452d":"")},r.preco?brl(r.total):"–"), el("td",{style:"text-align:right"+(r.preco&&mgMeta(m.modelo)?(r.pct*100>=mgMeta(m.modelo).meta?";color:#2e7d32":";color:#c2452d"):"")},r.preco?pct(r.pct):"–")))))));
   } else box.append(el("div",{class:"sub"},"Nenhum custo salvo ainda. Escolha um chassi, preencha os valores da NF de entrada e clique em Salvar neste chassi."));
 }
 
