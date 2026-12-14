@@ -249,6 +249,7 @@ let SESSAO=null;
 try{ SESSAO=JSON.parse(localStorage.getItem("sessao")||"null"); }catch(_){}
 const MEC=()=>!!(SESSAO&&SESSAO.perfil==="mecanico");
 const DIR=()=>!!(SESSAO&&SESSAO.perfil==="diretoria");
+const SO_COM=()=>!!(SESSAO&&["assistente","gerente"].includes(SESSAO.perfil)); // logins só do comercial
 const CENTRAL=()=>!!(SESSAO&&(SESSAO.admin||SESSAO.perfil==="central"));
 const INICIO_ENVIO="2026-11-23"; // atendimentos a partir desta data entram na fila de envio da central
 const salvarSessao=s=>{ SESSAO=s; try{ s? localStorage.setItem("sessao",JSON.stringify(s)) : localStorage.removeItem("sessao"); }catch(_){} };
@@ -444,7 +445,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-13j";
+const APP_VERSAO="2026-12-14a";
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 // atualização automática: se houver versão nova publicada, limpa o cache e recarrega uma vez
 async function checarVersao(){
@@ -659,8 +660,9 @@ function crumbs(){
 }
 
 function render(){
+  if(SO_COM()&&nav.v!=="comercial") nav={v:"comercial"};
   crumbs();
-  try{ const mb=$("modbar"); if(mb){ mb.classList.toggle("hidden",!PODE_ANALISE()); $("mod-pos").classList.toggle("on",nav.v!=="dash"&&nav.v!=="comercial"); $("mod-dash").classList.toggle("on",nav.v==="dash"); $("mod-com").classList.toggle("on",nav.v==="comercial"); document.body.classList.toggle("modo-com",nav.v==="comercial"); const ch=$("com-host"); if(ch) ch.style.display=nav.v==="comercial"?"block":"none"; try{ history.replaceState(null,"",nav.v==="dash"?"#dash":nav.v==="comercial"?"#comercial":location.pathname); }catch(_){} } }catch(_){}
+  try{ const mb=$("modbar"); if(mb){ mb.classList.toggle("hidden",!(PODE_ANALISE()||SO_COM())); $("mod-pos").style.display=SO_COM()?"none":""; $("mod-dash").style.display=SO_COM()?"none":""; { const bf=$("btn-fila"); if(bf) bf.style.display=SO_COM()?"none":""; } $("mod-pos").classList.toggle("on",nav.v!=="dash"&&nav.v!=="comercial"); $("mod-dash").classList.toggle("on",nav.v==="dash"); $("mod-com").classList.toggle("on",nav.v==="comercial"); document.body.classList.toggle("modo-com",nav.v==="comercial"); const ch=$("com-host"); if(ch) ch.style.display=nav.v==="comercial"?"block":"none"; try{ history.replaceState(null,"",nav.v==="dash"?"#dash":nav.v==="comercial"?"#comercial":location.pathname); }catch(_){} } }catch(_){}
   const main=$("main"); main.innerHTML="";
   if(!db){ main.append(el("div",{class:"empty"},"Para ver e lançar, abra este aplicativo pelo link do claude.ai, com sua conta da Rodoap.")); return; }
   if(!(loadedM&&loadedL&&loadedA)){ main.append(el("div",{class:"empty"},"Carregando máquinas e lançamentos…")); return; }
@@ -1950,7 +1952,7 @@ function viewPainel(main){
 
 // ---------- Comercial (estoque, importação, vendas, propostas) dentro do app ----------
 function viewComercial(main){
-  if(!PODE_ANALISE()){ main.append(el("div",{class:"empty"},"Só a diretoria e o login geral veem o comercial por enquanto.")); return; }
+  if(!PODE_ANALISE()&&!SO_COM()){ main.append(el("div",{class:"empty"},"Só a diretoria e o login geral veem o comercial por enquanto.")); return; }
   const host=$("com-host"); if(!host) return;
   if(!host.firstChild) host.append(el("iframe",{src:"comercial.html?embed=1",title:"Comercial",style:"width:100%;border:0;display:block;height:calc(100vh - 150px);min-height:600px"}));
 }
