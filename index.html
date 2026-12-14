@@ -445,7 +445,18 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-14a";
+const APP_VERSAO="2026-12-14b";
+/* ---------- endereço antigo: aviso de mudança ---------- */
+(function(){ if(location.hostname!=="pedroinojosa5.github.io") return;
+  const NOVO="https://rodoapmaquinas.github.io/";
+  const b=document.createElement("div");
+  b.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#b45309;color:#fff;padding:12px 14px;font:600 14px/1.35 system-ui;text-align:center;box-shadow:0 -2px 8px rgba(0,0,0,.3)";
+  b.innerHTML='O app mudou de endereço. <a href="'+NOVO+'" style="color:#fff;text-decoration:underline">Abrir o novo endereço</a> e salvar de novo na tela inicial.<br><span id="mud-pend" style="font-weight:400;font-size:12px"></span>';
+  document.addEventListener("DOMContentLoaded",()=>document.body.appendChild(b));
+  async function pend(){ try{ const n=(await IDB.all("sujos")).length; const e=document.getElementById("mud-pend"); if(e) e.textContent=n?("Ainda há "+n+" lançamento(s) não enviado(s). Mantenha este app aberto com internet até enviar antes de trocar."):"Tudo enviado. Pode trocar para o novo endereço."; }catch(e){} }
+  setInterval(pend,5000); setTimeout(pend,1500);
+})();
+
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 // atualização automática: se houver versão nova publicada, limpa o cache e recarrega uma vez
 async function checarVersao(){
