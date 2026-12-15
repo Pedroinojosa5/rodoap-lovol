@@ -445,7 +445,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-15a";
+const APP_VERSAO="2026-12-15b";
 /* ---------- endereço antigo: aviso de mudança ---------- */
 (function(){ if(location.hostname!=="pedroinojosa5.github.io") return;
   const NOVO="https://rodoapmaquinas.github.io/";
@@ -673,7 +673,7 @@ function crumbs(){
 function render(){
   if(SO_COM()&&nav.v!=="comercial") nav={v:"comercial"};
   crumbs();
-  try{ const mb=$("modbar"); if(mb){ mb.classList.toggle("hidden",!(PODE_ANALISE()||SO_COM())); $("mod-pos").style.display=SO_COM()?"none":""; $("mod-dash").style.display=SO_COM()?"none":""; { const bf=$("btn-fila"); if(bf) bf.style.display=SO_COM()?"none":""; } $("mod-pos").classList.toggle("on",nav.v!=="dash"&&nav.v!=="comercial"); $("mod-dash").classList.toggle("on",nav.v==="dash"); $("mod-com").classList.toggle("on",nav.v==="comercial"); document.body.classList.toggle("modo-com",nav.v==="comercial"); const ch=$("com-host"); if(ch) ch.style.display=nav.v==="comercial"?"block":"none"; try{ history.replaceState(null,"",nav.v==="dash"?"#dash":nav.v==="comercial"?"#comercial":location.pathname); }catch(_){} } }catch(_){}
+  try{ const mb=$("modbar"); if(mb){ mb.classList.toggle("hidden",!(PODE_ANALISE()||SO_COM())); $("mod-pos").style.display=SO_COM()?"none":""; $("mod-dash").style.display=SO_COM()?"none":""; { const bf=$("btn-fila"); if(bf) bf.style.display=SO_COM()?"none":""; } ["friday","escopo","sync"].forEach(function(k){ const e=$(k); if(e) e.style.display=SO_COM()?"none":""; }); $("mod-pos").classList.toggle("on",nav.v!=="dash"&&nav.v!=="comercial"); $("mod-dash").classList.toggle("on",nav.v==="dash"); $("mod-com").classList.toggle("on",nav.v==="comercial"); document.body.classList.toggle("modo-com",nav.v==="comercial"); const ch=$("com-host"); if(ch) ch.style.display=nav.v==="comercial"?"block":"none"; try{ history.replaceState(null,"",nav.v==="dash"?"#dash":nav.v==="comercial"?"#comercial":location.pathname); }catch(_){} } }catch(_){}
   const main=$("main"); main.innerHTML="";
   if(!db){ main.append(el("div",{class:"empty"},"Para ver e lançar, abra este aplicativo pelo link do claude.ai, com sua conta da Rodoap.")); return; }
   if(!(loadedM&&loadedL&&loadedA)){ main.append(el("div",{class:"empty"},"Carregando máquinas e lançamentos…")); return; }
