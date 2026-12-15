@@ -1072,7 +1072,7 @@ async function storeDoc(file,tipo){
 function docErr(e){const c=e&&e.code;return c==="tipo"?"Envie um PDF ou uma foto (JPG/PNG).":c==="sem_claude"||c==="not_granted"?"Para ler o documento, permita que o app use o Claude quando ele pedir.":c==="images_unavailable"?"Este documento \u00e9 escaneado e esta visualiza\u00e7\u00e3o n\u00e3o envia imagens. Tente um PDF com texto.":c==="rate_limited"?"Muitas leituras seguidas. Espere um minuto e tente de novo.":c==="invalid_json"||c==="empty_completion"?"N\u00e3o consegui entender o documento. Confira se \u00e9 o arquivo certo.":"N\u00e3o foi poss\u00edvel ler o documento. Tente de novo."}
 const normM=s=>String(s||"").toUpperCase().replace(/[\s\-_.]/g,"");
 const hasNF=docs=>(docs||[]).some(d=>/^NF/i.test(d.tipo||""));
-function grupoDe(modelo){const n=normM(modelo);const gs=[...new Set(units.map(u=>u.grupo))].sort((a,b)=>b.length-a.length);return gs.find(g=>n.startsWith(normM(g)))||String(modelo||"").toUpperCase()}
+function grupoDe(modelo){const n=normM(modelo);const gs=[...new Set(units.map(u=>u.grupo))].sort((a,b)=>b.length-a.length);return gs.find(g=>{const G=normM(g);return n.startsWith(G)&&!/^E/.test(n.slice(G.length))})||String(modelo||"").toUpperCase()} // elétricas (FL936-E, FL960E…) ficam em grupo próprio
 const docLinks=docs=>(docs||[]).map(d=>d.url?`<div><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.tipo)}: ${esc(d.nome)}</a><span class="muted">${dt(d.data)}</span></div>`:`<div><span>${esc(d.tipo)}: ${esc(d.nome)}</span><span class="muted">arquivo n\u00e3o guardado</span></div>`).join("");
 
 /* lê proforma em Excel (modelo Shandong Weichai / LOVOL). Ignora linhas ocultas. */
