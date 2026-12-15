@@ -1075,16 +1075,62 @@ const hasNF=docs=>(docs||[]).some(d=>/^NF/i.test(d.tipo||""));
 function grupoDe(modelo){const n=normM(modelo);const gs=[...new Set(units.map(u=>u.grupo))].sort((a,b)=>b.length-a.length);return gs.find(g=>n.startsWith(normM(g)))||String(modelo||"").toUpperCase()}
 const docLinks=docs=>(docs||[]).map(d=>d.url?`<div><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.tipo)}: ${esc(d.nome)}</a><span class="muted">${dt(d.data)}</span></div>`:`<div><span>${esc(d.tipo)}: ${esc(d.nome)}</span><span class="muted">arquivo n\u00e3o guardado</span></div>`).join("");
 
+/* lê proforma em Excel (modelo Shandong Weichai / LOVOL). Ignora linhas ocultas. */
+function lerProformaExcelWB(XLSX, wb){
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const r0 = XLSX.utils.decode_range(ws["!ref"]||"A1").s.r;
+  const rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:"", blankrows:true});
+  const hid = (ws["!rows"]||[]);
+  const vis = (i)=>!(hid[i+r0]&&hid[i+r0].hidden);
+  const S = v=>String(v==null?"":v).replace(/\s+/g," ").trim();
+  const nums = r=>r.map((c,j)=>[j,typeof c==="number"?c:(/^\s*[\d.,]+\s*$/.test(String(c))&&String(c).trim()?Number(String(c).replace(/,/g,"")):NaN)]).filter(x=>!isNaN(x[1]));
+  const depois = (re)=>{for(let i=0;i<rows.length;i++){const r=rows[i];for(let j=0;j<r.length;j++){if(re.test(S(r[j]))){for(let k=j+1;k<r.length;k++){const t=S(r[k]);if(t)return t}}}}return ""};
+  const tudo = rows.map(r=>r.map(S).join(" ")).join("\n");
+  let pi = (tudo.match(/\b(BRRDLA\d{5}[A-Z0-9\-]*)\b/i)||[])[1] || depois(/^(NO|N[ºo°]|PI NO|INVOICE NO)\.?:?$/i);
+  pi = String(pi||"").toUpperCase();
+  let data = "", dRaw = depois(/^Date:?$/i);
+  if(dRaw){ const m=String(dRaw).replace(/(\d+)(st|nd|rd|th)/ig,"$1").replace(/,/g," ").replace(/\s+/g," ").trim(); const d=new Date(m); if(!isNaN(d)) data=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+  const termos = depois(/^Terms of payment:?$/i);
+  let sinalPercent = 0, prazo = "";
+  String(termos).split(/,|;/).forEach(p=>{ const pc=+((p.match(/(\d+(?:\.\d+)?)\s*%/)||[])[1]||0); if(!pc)return;
+    const dd=p.match(/(\d{2,3})\s*DAYS/i); if(dd){prazo=prazo?prazo+"/"+dd[1]:dd[1];} else sinalPercent+=pc; });
+  const porto = depois(/^Port of shipment:?$/i).replace(/\.$/,"");
+  const inc = (tudo.match(/\b(FOB|CIF|CFR|EXW)\b/)||[])[1]||"";
+  // itens
+  let h=-1, qCol=-1;
+  for(let i=0;i<rows.length;i++){const j=rows[i].findIndex(c=>/^quantity$/i.test(S(c)));if(j>=0){h=i;qCol=j;break}}
+  const itens=[]; let total=0;
+  for(let i=(h<0?0:h+1);i<rows.length;i++){
+    const r=rows[i]; const lin=r.map(S).join(" ");
+    if(/\bTOTAL\b/i.test(lin)){ if(vis(i)||!total){const n=nums(r);if(n.length)total=n[n.length-1][1];} break; }
+    if(!vis(i)) continue;
+    const mm=lin.match(/\b(F[LRBY]\s?-?\d{2,3}[A-Z0-9]*(?:-[A-Z0-9]+)?)\b/i); if(!mm) continue;
+    const ns=nums(r).filter(x=>x[0]>=(qCol<0?1:qCol));
+    if(!ns.length) continue;
+    const qtd=ns[0][1], unit=ns.length>2?ns[1][1]:(ns.length===2?ns[1][1]/(qtd||1):0), tot=ns[ns.length-1][1];
+    const modelo=mm[1].toUpperCase().replace(/\s/g,"");
+    const desc=S(r.find(c=>/F[LRBY]\s?-?\d/i.test(S(c)))||"").slice(0,160);
+    const ex=itens.find(x=>x.modelo===modelo&&x.precoUnit===unit);
+    if(ex){ex.qtd+=qtd;ex.total+=tot}else itens.push({modelo,descricao:desc,qtd,precoUnit:unit,total:tot});
+  }
+  const soma=itens.reduce((a,i)=>a+i.total,0);
+  if(!total) total=soma;
+  const obs=[]; if(total&&soma&&Math.abs(soma-total)>1) obs.push("Atenção: a soma dos itens ("+soma+") não bate com o total da PI ("+total+").");
+  return {pi,data,fornecedor:/LOVOL|WEICHAI/i.test(tudo)?"LOVOL / Shandong Weichai":"",moeda:"USD",total,sinalPercent,sinalValor:sinalPercent?Math.round(total*sinalPercent/100):0,condicoesPagamento:termos,prazoDias:prazo,incoterm:inc,porto,itens,observacoes:obs.join(" ")};
+}
+async function xlsxLib(){if(window.XLSX)return window.XLSX;await loadScript("https:\/\/cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");return window.XLSX}
+const ehExcel=f=>/\.(xlsx|xlsm|xls)$/i.test(f.name||"")||/spreadsheet|ms-excel/.test(f.type||"");
+async function lerProformaExcel(f){const X=await xlsxLib();const wb=X.read(new Uint8Array(await f.arrayBuffer()),{type:"array",cellStyles:true});return lerProformaExcelWB(X,wb)}
 function openProforma(){
   drawer("Novo processo pela proforma",`
-    <p style="margin:0">Anexe a proforma (PDF ou foto). O app l\u00ea o documento e monta o processo para voc\u00ea conferir antes de salvar.</p>
-    <label>Proforma<input id="pfFile" type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></label>
+    <p style="margin:0">Anexe a proforma (Excel, PDF ou foto). O app l\u00ea o documento e monta o processo para voc\u00ea conferir antes de salvar.</p>
+    <label>Proforma<input id="pfFile" type="file" accept=".xlsx,.xls,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/pdf,image/jpeg,image/png,image/webp"></label>
     <div id="pfStatus" class="muted" style="font-size:14px"></div>`,
     `<span></span><button class="btn" id="pfRead">Ler proforma</button>`);
   $("#pfRead").onclick=async()=>{
     const f=$("#pfFile").files&&$("#pfFile").files[0];if(!f){toast("Escolha o arquivo da proforma");return}
     const st=$("#pfStatus");$("#pfRead").disabled=true;st.textContent="Lendo a proforma\u2026 pode levar at\u00e9 um minuto.";
-    try{const [d,doc]=await Promise.all([readDoc(f,PROMPT_PROFORMA),storeDoc(f,"Proforma")]);reviewProforma(d||{},doc)}
+    try{const [d,doc]=await Promise.all([ehExcel(f)?lerProformaExcel(f):readDoc(f,PROMPT_PROFORMA),storeDoc(f,"Proforma")]);reviewProforma(d||{},doc)}
     catch(e){st.textContent=docErr(e);$("#pfRead").disabled=false}
   };
 }
@@ -1094,7 +1140,7 @@ function reviewProforma(d,doc){
   const sinal=+d.sinalValor||(d.sinalPercent?Math.round(total*d.sinalPercent/100):0);
   const maq=itens.map(i=>`${String(i.qtd).padStart(2,"0")} ${i.modelo}`).join(" + ");
   drawer("Conferir proforma",`
-    <div class="notice" style="margin:0">Confira os dados lidos da proforma. Corrija o que estiver diferente e salve.</div>
+    <div class="notice" style="margin:0">Confira os dados lidos da proforma. Corrija o que estiver diferente e salve.</div>${d.observacoes&&/Aten/.test(d.observacoes)?`<div class="notice" style="margin:0;border-color:var(--cn)">${esc(d.observacoes)}</div>`:""}
     <div class="row"><label>PI / Invoice<input id="rPi" class="mono" value="${esc(String(d.pi||"").toUpperCase())}"></label><label>Posi\u00e7\u00e3o<select id="rPos">${opt(POSICOES,"PRODU\u00c7\u00c3O")}</select></label></div>
     <div class="row"><label>M\u00e1quinas<input id="rMaq" value="${esc(maq)}"></label><label>Qtd<input id="rQtd" type="number" value="${qtd}"></label></div>
     <div class="row"><label>Pedido total (${esc(d.moeda||"US$")})<input id="rTot" type="number" value="${total||""}"></label><label>Sinal${d.sinalPercent?` (${d.sinalPercent}%)`:""}<input id="rSin" type="number" value="${sinal||""}"></label></div>
