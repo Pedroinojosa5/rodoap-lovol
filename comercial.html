@@ -1466,6 +1466,16 @@ async function aprDecidir(id,etapa,ok,motivo){
   const np={...base,aprov:a};
   await saveProps((props||[]).map(x=>x.id===id?np:x),ok?(etapa==="com"?"Aprovada pela diretoria · segue para o financeiro":"Crédito aprovado · a proposta já pode virar pedido"):"Proposta reprovada · volta para o vendedor");
 }
+const DOC_TIPOS=["Cartão CNPJ","Contrato social","RG/CNH e CPF dos sócios","Comprovante de endereço","Faturamento / DRE","Balanço","Imposto de renda","Extratos bancários","Ficha cadastral","Análise de crédito (financeiro)","Outro"];
+function docsPainel(p){
+  const ds=p.docsCli||[],pode=PERFIL!=="gerente";
+  return `<div class="card" style="padding:12px;display:flex;flex-direction:column;gap:8px"><b style="font-family:var(--display);font-size:16px;letter-spacing:.06em;text-transform:uppercase">Documentação do cliente <span class="muted" style="font-size:13px;text-transform:none;letter-spacing:0">· para a análise de crédito</span></b>
+    <div class="unitlist" id="dcLista">${ds.length?ds.map((d,i)=>`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center">${d.url?`<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.tipo)}: ${esc(d.nome)}</a>`:`<span>${esc(d.tipo)}: ${esc(d.nome)} <span class="muted">(não guardado)</span></span>`}<span class="muted" style="font-size:12px;white-space:nowrap">${esc(d.por||"")} ${dt(d.data)}${pode&&!EH_FIN?` <button class="btn ghost" type="button" data-dcrm="${i}" style="padding:2px 8px">Remover</button>`:""}</span></div>`).join(""):'<span class="muted" style="font-size:14px">Nenhum documento anexado.</span>'}</div>
+    ${pode?`<div class="row"><label>Tipo<select id="dcTipo">${DOC_TIPOS.map(t=>`<option ${EH_FIN&&/Análise/.test(t)?"selected":""}>${t}</option>`).join("")}</select></label><label>Arquivos (PDF ou foto)<input id="dcFile" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp"></label></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;align-items:center"><span id="dcSt" class="muted" style="font-size:13px"></span><button class="btn ghost" type="button" id="dcAdd">Anexar documentos</button></div>`:""}
+  </div>`;
+}
+async function docsSalvar(id,ds){const base=(props||[]).find(x=>x.id===id);if(!base)return;await saveProps((props||[]).map(x=>x.id===id?{...x,docsCli:ds}:x),null)}
 function aprPrepara(np,ant){ // ao salvar: proposta aceita (re)entra na fila da diretoria
   if(np.status!=="aceita")return np;
   const ch=aprChave(np),a=np.aprov||{};
@@ -1537,6 +1547,7 @@ function openProp(id,pre){
   const fld=(k,l,v,extra="")=>`<label>${l}<input data-c="${k}" value="${esc(v)}" ${extra}></label>`;
   drawer(id?`Proposta ${pnum(p.num)}`:"Nova proposta",`
     ${id&&base?aprPainel(base):""}
+    ${id&&base?docsPainel(base):""}
     <div class="row"><label>CNPJ de faturamento<select id="ppFil">${opt((pcfg.filiais||[]).map(f=>[f.id,(f.rotulo||f.cidade)+(f.cnpj?" \u00b7 "+f.cnpj:" (falta CNPJ)")]),p.filialId)}</select></label><label>Status<select id="ppSt">${opt(PSTAT.map(s=>[s[0],s[1]]),p.status)}</select></label></div>
     ${propHd("Cliente")}
     <label>Raz\u00e3o social / nome<input data-c="razao" list="dlCli" value="${esc(c.razao)}"><datalist id="dlCli">${clis.map(x=>`<option value="${esc(x.razao)}">`).join("")}</datalist></label>
@@ -1562,7 +1573,13 @@ function openProp(id,pre){
   propWide();
   {const sm=$("#aprSim"),no=$("#aprNo");if(sm)sm.onclick=async()=>{sm.disabled=true;await aprDecidir(id,sm.dataset.et,true,"");close()};
    if(no)no.onclick=async()=>{const m=$("#aprMot").value.trim();if(!m){$("#aprMot").classList.add("falta");$("#aprMot").focus();toast("Escreva o motivo da reprovação");return}no.disabled=true;await aprDecidir(id,no.dataset.et,false,m);close()};}
-  if(EH_FIN||PERFIL==="gerente"){document.querySelectorAll(".drawer input:not(#aprMot),.drawer select,.drawer textarea:not(#aprMot)").forEach(e=>e.disabled=true);["ppSave","ppPdf","ppDel","ppDup","ppPed","ppAddIt"].forEach(k=>{const b=$("#"+k);if(b)b.style.display="none"})}
+  {const add=$("#dcAdd");if(add)add.onclick=async()=>{const fs=[...(($("#dcFile")||{}).files||[])];if(!fs.length){toast("Escolha os arquivos");return}
+     add.disabled=true;const st=$("#dcSt");const tipo=$("#dcTipo").value;const quem=SESS_.nome||SESS_.usuario||"";const novos=[];
+     for(const [k,f] of fs.entries()){st.textContent=`Enviando ${k+1} de ${fs.length}…`;const d=await storeDoc(f,tipo);novos.push({...d,por:quem})}
+     const cur=((props||[]).find(x=>x.id===id)||{}).docsCli||[];p.docsCli=cur.concat(novos);await docsSalvar(id,p.docsCli);st.textContent="";add.disabled=false;
+     $("#dcLista").outerHTML=`<div class="unitlist" id="dcLista">${(p.docsCli).map(d=>`<div>${d.url?`<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.tipo)}: ${esc(d.nome)}</a>`:esc(d.tipo+": "+d.nome)}</div>`).join("")}</div>`;$("#dcFile").value="";toast(novos.length+" documento(s) anexado(s)")};
+   document.querySelectorAll("[data-dcrm]").forEach(b=>b.onclick=async()=>{const i=+b.dataset.dcrm;const cur=(((props||[]).find(x=>x.id===id)||{}).docsCli||[]).slice();if(!b.dataset.arm){b.dataset.arm=1;b.textContent="Confirmar";return}cur.splice(i,1);p.docsCli=cur;await docsSalvar(id,cur);b.closest("div").remove();toast("Documento removido")});}
+  if(EH_FIN||PERFIL==="gerente"){document.querySelectorAll(".drawer input:not(#aprMot):not(#dcFile),.drawer select:not(#dcTipo),.drawer textarea:not(#aprMot)").forEach(e=>e.disabled=true);["ppSave","ppPdf","ppDel","ppDup","ppPed","ppAddIt"].forEach(k=>{const b=$("#"+k);if(b)b.style.display="none"})}
   $("#ppPagSel").onchange=()=>{const o=$("#ppPagSel").value==="OUT";$("#ppPag").hidden=!o;if(o)$("#ppPag").focus()};
   const sync=()=>{document.querySelectorAll("#ppItens [data-i]").forEach(el=>{const i=+el.dataset.i,f=el.dataset.f;if(f==="modeloId")return;its[i][f]=f==="qtd"||f==="valor"?(el.value===""?"":Number(el.value)):el.value});$("#ppTot").value=money2(propTot({itens:its}))};
   const drawIts=()=>{$("#ppItens").innerHTML=its.map((it,i)=>{const m=modById(it.modeloId);return `<div class="card" style="padding:12px;display:grid;grid-template-columns:72px 1fr;gap:12px;align-items:start">
