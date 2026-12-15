@@ -439,7 +439,10 @@ function vPainel(){
   </div>`;
 }
 
-function filtered(){return units.filter(u=>(filt.com.length?filt.com.some(k=>comOk(u,k)):!isGone(u))&&(!filt.com.length||filt.com.includes("entregue")||!isGone(u))&&(!filt.sit.length||filt.sit.includes(u.situacao))&&(!filt.grupo.length||filt.grupo.includes(u.grupo))&&(!filt.filial.length||filt.filial.includes(u.filial))&&(!filt.q||[u.modelo,u.chassi,u.filial,u.processo,u.obsComercial,u.previsao].join(" ").toLowerCase().includes(filt.q.toLowerCase())))}
+const ST_ORD={brasil:0,chegando:1,pedido:2,china:3,vendida:4};
+function ordenarEstoque(l){const gi={};units.forEach((u,i)=>{if(!(u.grupo in gi))gi[u.grupo]=i});
+  return l.slice().sort((a,b)=>(gi[a.grupo]-gi[b.grupo])||((ST_ORD[a.situacao]??9)-(ST_ORD[b.situacao]??9))||((a.processo?0:1)-(b.processo?0:1))||String(a.processo||"").localeCompare(String(b.processo||""))||((+a.n||0)-(+b.n||0)))} // mesma proforma fica junta
+function filtered(){return ordenarEstoque(units.filter(u=>(filt.com.length?filt.com.some(k=>comOk(u,k)):!isGone(u))&&(!filt.com.length||filt.com.includes("entregue")||!isGone(u))&&(!filt.sit.length||filt.sit.includes(u.situacao))&&(!filt.grupo.length||filt.grupo.includes(u.grupo))&&(!filt.filial.length||filt.filial.includes(u.filial))&&(!filt.q||[u.modelo,u.chassi,u.filial,u.processo,u.obsComercial,u.previsao].join(" ").toLowerCase().includes(filt.q.toLowerCase()))))}
 function vEstoque(){
   const list=filtered(), c=counts(activeUnits().filter(u=>(!filt.grupo.length||filt.grupo.includes(u.grupo))&&(!filt.filial.length||filt.filial.includes(u.filial))));
   const groups=[...new Set(units.map(u=>u.grupo))], fils=[...new Set(units.map(u=>u.filial))].sort();
