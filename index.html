@@ -445,7 +445,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-15d";
+const APP_VERSAO="2026-12-15e";
 /* ---------- endereço antigo: aviso de mudança ---------- */
 (function(){ if(location.hostname!=="pedroinojosa5.github.io") return;
   const NOVO="https://rodoapmaquinas.github.io/";
@@ -1964,7 +1964,7 @@ function viewPainel(main){
 // ---------- Comercial (estoque, importação, vendas, propostas) dentro do app ----------
 function viewComercial(main){
   if(!PODE_ANALISE()&&!SO_COM()){ main.append(el("div",{class:"empty"},"Só a diretoria e o login geral veem o comercial por enquanto.")); return; }
-  if(!(window.google&&google.script&&google.script.run)){ location.href="comercial.html?solo=1"; return; } // página inteira: no Safari (iPad/iPhone) o quadro embutido cortava o painel lateral
+  if(!(window.google&&google.script&&google.script.run)){ location.href="comercial.html?solo=1&v="+encodeURIComponent(APP_VERSAO); return; } // página inteira: no Safari (iPad/iPhone) o quadro embutido cortava o painel lateral
   const host=$("com-host"); if(!host) return;
   if(!host.firstChild) host.append(el("iframe",{src:"comercial.html?embed=1",title:"Comercial",style:"width:100%;border:0;display:block;height:calc(100vh - 150px);min-height:600px"}));
 }
