@@ -604,7 +604,14 @@ function openProc(id){
     let nid=id;if(!nid){nid=pi;let i=2;while(procById(nid))nid=pi+"-"+(i++)}
     const np={...p,id:nid,pi,posicao:$("#pPos").value,empresa:$("#pEmp").value.trim(),processo:$("#pProc").value.trim(),maquinas:$("#pMaq").value.trim(),qtd:Number($("#pQtd").value)||0,embarque:$("#pEmb").value,chegada:$("#pCheg").value,pedidoTotal:Number($("#pPed").value)||0,saldo:Number($("#pSaldo").value)||0,nacionalizar:Number($("#pNac").value)||0,dataSaldo:$("#pDs").value};
     const next=id?procs.map(x=>x.id===id?np:x):[...procs,np];
-    await saveProcs(next,id?"Processo salvo":"Processo adicionado");close()};
+    await saveProcs(next,id?"Processo salvo":"Processo adicionado");
+    // v\u00ednculo com o estoque: as m\u00e1quinas da PI acompanham a posi\u00e7\u00e3o do processo
+    {const POS_ST={"PRODU\u00c7\u00c3O":"china","AG. PAGAMENTO":"pedido","PAGO":"pedido","AG. EMBARQUE":"pedido","DESLOCAMENTO":"chegando"};
+     const alvo=POS_ST[np.posicao];const lig=units.filter(u=>u.processo===nid);
+     if(alvo&&np.posicao!==p.posicao){const mud=lig.filter(u=>!["brasil","vendida"].includes(u.situacao)&&u.situacao!==alvo);
+       if(mud.length)await saveUnits(units.map(u=>mud.includes(u)?{...u,situacao:alvo}:u),mud.length+" m\u00e1quina"+(mud.length>1?"s":"")+" do estoque passou para "+ST[alvo])}
+     if(np.qtd&&lig.length!==np.qtd)toast(`Aten\u00e7\u00e3o: a PI tem ${np.qtd} m\u00e1quina${np.qtd>1?"s":""} e ${lig.length} est\u00e3o ligadas a ela no estoque`)}
+    close()};
 }
 
 function unitLabel(u){const p=procById(u.processo);const where=u.situacao==="brasil"?u.filial:u.situacao==="chegando"?"deslocamento, chega "+(u.previsao||"").toLowerCase():u.situacao==="china"?"Produzir China":"Estoque China / Pagar Sinal";return `${u.modelo} \u00b7 N\u00ba ${u.n} \u00b7 ${where}${p?" \u00b7 "+p.pi:""}`}
