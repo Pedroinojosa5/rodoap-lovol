@@ -355,7 +355,7 @@ const MESES=["Outubro","Novembro","Dezembro","Janeiro","Fevereiro","Mar\u00e7o",
 let units=null, procs=null, db=null, canWrite=true, view="painel";
 const SESS_=(()=>{try{return JSON.parse(localStorage.getItem("sessao")||"{}")}catch(e){return {}}})();
 const PERFIL=SESS_.perfil||"", MYREG=PERFIL==="gerente"?(/BA/.test(SESS_.estado||"")?"ba":"pe"):"";
-const ABAS_PERFIL=PERFIL==="assistente"?["propostas","pedidos"]:PERFIL==="gerente"?["pipe-"+MYREG,"propostas","pedidos"]:null;
+const ABAS_PERFIL=PERFIL==="assistente"||PERFIL==="financeiro"?["propostas","pedidos"]:PERFIL==="gerente"?["pipe-"+MYREG,"propostas","pedidos"]:null;
 if(ABAS_PERFIL){view=ABAS_PERFIL[0];document.querySelectorAll('nav [data-view]').forEach(b=>{b.style.display=ABAS_PERFIL.includes(b.dataset.view)?"":"none";b.setAttribute("aria-selected",String(b.dataset.view===view))});}
 const filt={sit:[],grupo:[],filial:[],q:"",com:[]};
 const tog=(a,k)=>a.includes(k)?a.filter(x=>x!==k):[...a,k];
@@ -377,6 +377,7 @@ function linkedUnits(pid){return (units||[]).filter(u=>u.processo===pid)}
 document.querySelectorAll("nav.tabs button").forEach(b=>b.addEventListener("click",()=>{view=b.dataset.view;try{localStorage.setItem("cl-view",view)}catch(e){};render()}));
 
 function render(){
+  try{aprBadge()}catch(e){}
   if(mgr)return renderMgr();
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.view===view)));
   const m=$("#main");
@@ -1427,22 +1428,69 @@ const opcTxt=o=>(o||[]).map(x=>x.nome+": "+(x.valores||[]).join(" | ")).join("\n
 const opcParse=t=>String(t||"").split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{const i=l.indexOf(":");if(i<1)return null;return{nome:l.slice(0,i).trim().toUpperCase(),valores:l.slice(i+1).split("|").map(v=>v.trim().toUpperCase()).filter(Boolean)}}).filter(x=>x&&x.valores.length);
 function modDe(txt){const n=normM(txt);if(!n)return null;return ((pcfg&&pcfg.modelos)||[]).slice().sort((a,b)=>normM(b.codigo).length-normM(a.codigo).length).find(m=>n.includes(normM(m.codigo))||n.includes(normM(m.nome).replace(/^(PACARREGADEIRA|ESCAVADEIRA|MINIESCAVADEIRA|RETROESCAVADEIRA|ROLOCOMPACTADOR)(ELETRICA)?/,"")))||null}
 async function saveProps(next,msg){if(!db)return;return queue(async()=>{try{await db.doc("app/propostas").set({items:next});props=next;render();if(msg)toast(msg)}catch(e){toast(e&&e.code==="invalid_argument"?"Sem permiss\u00e3o para editar":"N\u00e3o foi poss\u00edvel salvar. Tente de novo.")}})}
+/* ---- aprovação dupla: diretoria (preço/condição) e financeiro (crédito) ---- */
+const EH_DIR=PERFIL==="diretoria", EH_FIN=PERFIL==="financeiro";
+const aprChave=p=>String(Math.round(propTot(p)*100))+"|"+String(p.pagamento||"").trim().toUpperCase();
+function aprEstado(p){
+  if(!p||p.status!=="aceita")return "";
+  const a=p.aprov||{},ch=aprChave(p);
+  if(!a.com||a.com.chave!==ch||a.com.st!=="aprovado")return a.com&&a.com.st==="reprovado"&&a.com.chave===ch?"rep_com":"ag_com";
+  if(!a.fin||a.fin.chave!==ch||a.fin.st!=="aprovado")return a.fin&&a.fin.st==="reprovado"&&a.fin.chave===ch?"rep_fin":"ag_fin";
+  return "ok";
+}
+const APR_L={ag_com:"Aguardando diretoria",ag_fin:"Aguardando financeiro",ok:"Aprovada · pode virar pedido",rep_com:"Reprovada pela diretoria",rep_fin:"Reprovada pelo financeiro"};
+const APR_C={ag_com:"var(--accent)",ag_fin:"var(--accent)",ok:"var(--ok)",rep_com:"var(--cn)",rep_fin:"var(--cn)"};
+const minhaVez=p=>{const e=aprEstado(p);return (EH_DIR&&e==="ag_com")||(EH_FIN&&e==="ag_fin")};
+function aprPendentes(){return (props||[]).filter(p=>!temPed(p)&&minhaVez(p))}
+function aprBadge(){const b=document.querySelector('nav [data-view="propostas"]');if(!b)return;let x=b.querySelector(".aprn");const n=(EH_DIR||EH_FIN)?aprPendentes().length:0;
+  if(!n){if(x)x.remove();return}if(!x){x=document.createElement("span");x.className="aprn";x.style.cssText="margin-left:6px;background:var(--cn);color:#fff;border-radius:10px;padding:0 7px;font-size:12px;font-weight:700";b.appendChild(x)}x.textContent=n;x.title=n+" proposta(s) aguardando sua aprovação"}
+function aprPainel(p){
+  const e=aprEstado(p);if(!e)return "";const a=p.aprov||{};
+  const linha=(t,o,ok)=>`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>${t}</span><b style="color:${ok===true?"var(--ok)":ok===false?"var(--cn)":"var(--accent)"}">${ok===true?"Aprovado"+(o&&o.por?" por "+esc(o.por):"")+(o&&o.em?" em "+esc(String(o.em).slice(0,10).split("-").reverse().join("/")):""):ok===false?"Reprovado":"Pendente"}</b></div>`;
+  const ch=aprChave(p),comOk=a.com&&a.com.chave===ch&&a.com.st==="aprovado",finOk=a.fin&&a.fin.chave===ch&&a.fin.st==="aprovado";
+  const rep=(e==="rep_com"?a.com:e==="rep_fin"?a.fin:null);
+  const acao=(EH_DIR&&e==="ag_com")?["com","Aprovar preço e condição"]:(EH_FIN&&e==="ag_fin")?["fin","Aprovar crédito"]:null;
+  return `<div class="card" style="padding:12px;display:flex;flex-direction:column;gap:6px;border-left:4px solid ${APR_C[e]}">
+    <b style="font-family:var(--display);font-size:16px;letter-spacing:.06em;text-transform:uppercase">Aprovação para virar pedido</b>
+    ${linha("1. Diretoria · preço e condição de pagamento",a.com,comOk?true:e==="rep_com"?false:null)}
+    ${linha("2. Financeiro · crédito do cliente",a.fin,finOk?true:e==="rep_fin"?false:null)}
+    ${rep&&rep.motivo?`<div style="color:var(--cn);font-size:14px"><b>Motivo:</b> ${esc(rep.motivo)}<div class="muted" style="font-size:13px">Ajuste a proposta e marque de novo como Aceita para reenviar.</div></div>`:""}
+    ${acao?`<label>Motivo (obrigatório para reprovar)<textarea id="aprMot" rows="2"></textarea></label><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn danger" type="button" id="aprNo" data-et="${acao[0]}">Reprovar</button><button class="btn" type="button" id="aprSim" data-et="${acao[0]}">${acao[1]}</button></div>`:""}
+  </div>`;
+}
+async function aprDecidir(id,etapa,ok,motivo){
+  const base=(props||[]).find(x=>x.id===id);if(!base)return;
+  const ch=aprChave(base),quem=SESS_.nome||SESS_.usuario||(etapa==="com"?"Diretoria":"Financeiro");
+  const a=JSON.parse(JSON.stringify(base.aprov||{}));a[etapa]={st:ok?"aprovado":"reprovado",chave:ch,por:quem,em:new Date().toISOString(),motivo:ok?"":motivo};
+  (a.hist=a.hist||[]).push({etapa,st:a[etapa].st,por:quem,em:a[etapa].em,motivo:a[etapa].motivo,valor:propTot(base),pagamento:base.pagamento||""});
+  const np={...base,aprov:a};
+  await saveProps((props||[]).map(x=>x.id===id?np:x),ok?(etapa==="com"?"Aprovada pela diretoria · segue para o financeiro":"Crédito aprovado · a proposta já pode virar pedido"):"Proposta reprovada · volta para o vendedor");
+}
+function aprPrepara(np,ant){ // ao salvar: proposta aceita (re)entra na fila da diretoria
+  if(np.status!=="aceita")return np;
+  const ch=aprChave(np),a=np.aprov||{};
+  const reenviar=!a.com||a.com.chave!==ch||a.com.st==="reprovado"||(a.fin&&a.fin.st==="reprovado")||(ant&&ant.status!=="aceita");
+  if(!reenviar)return np;
+  const h=(a.hist||[]).concat([{etapa:"envio",st:"enviada",por:SESS_.nome||SESS_.usuario||"",em:new Date().toISOString(),valor:propTot(np),pagamento:np.pagamento||""}]);
+  return {...np,aprov:{com:{st:"pendente",chave:ch},fin:{st:"pendente",chave:ch},hist:h}};
+}
 async function savePcfg(next,msg){if(!db)return;return queue(async()=>{try{await db.doc("app/propcfg").set(next);pcfg=next;render();if(msg)toast(msg)}catch(e){toast("N\u00e3o foi poss\u00edvel salvar. Tente de novo.")}})}
 
 function vPropostas(){
   if(!props||!pcfg)return `<div class="empty">Carregando propostas\u2026</div>`;
   const pv=props.filter(p=>!temPed(p));
-  const list=[...pv].filter(p=>(!pfl.st||p.status===pfl.st)&&(!pfl.q||[p.num,p.cliente&&p.cliente.razao,p.cliente&&p.cliente.doc,p.cliente&&p.cliente.cidade,p.vendedor,...(p.itens||[]).map(i=>i.nome+" "+i.codigo)].join(" ").toLowerCase().includes(pfl.q.toLowerCase()))).sort((a,b)=>(+b.num||0)-(+a.num||0));
+  const list=[...pv].filter(p=>(!pfl.st||(pfl.st==="__apr"?minhaVez(p):pfl.st==="__aprall"?["ag_com","ag_fin"].includes(aprEstado(p)):p.status===pfl.st))&&(!pfl.q||[p.num,p.cliente&&p.cliente.razao,p.cliente&&p.cliente.doc,p.cliente&&p.cliente.cidade,p.vendedor,...(p.itens||[]).map(i=>i.nome+" "+i.codigo)].join(" ").toLowerCase().includes(pfl.q.toLowerCase()))).sort((a,b)=>(+b.num||0)-(+a.num||0));
   const by=s=>pv.filter(p=>p.status===s);
   const semDesc=(pcfg.modelos||[]).filter(m=>!m.descricao).length;
   return `<div class="toolbar" style="justify-content:space-between"><div><h2>Propostas</h2><p class="sub" style="margin:0">${pv.length} proposta${pv.length===1?"":"s"} \u00b7 ${brlv(pv.filter(p=>["rascunho","enviada"].includes(p.status)).reduce((a,p)=>a+propTot(p),0))} em aberto</p></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="pmModelos">Modelos de m\u00e1quina${semDesc?` <span class="cb cb-reservada" style="margin-left:4px">${semDesc} sem descri\u00e7\u00e3o</span>`:""}</button><button class="btn ghost" id="pmCfg">Filiais e textos</button>${canWrite?'<button class="btn" id="addProp">+ Nova proposta</button>':""}</div></div>
   <div class="funnel">${PSTAT.map(([k,l,c])=>{const x=by(k);return `<button data-pst="${k}" aria-pressed="${pfl.st===k}" style="--c:${c}"><span class="l">${l}</span><span class="n">${x.length}</span><span class="v">${brlv(x.reduce((a,p)=>a+propTot(p),0))}</span></button>`}).join("")}</div>
+  ${(()=>{const mine=pv.filter(minhaVez).length,all=pv.filter(p=>["ag_com","ag_fin"].includes(aprEstado(p))).length;if(!all&&!mine)return "";return `<div class="toolbar">${(EH_DIR||EH_FIN)?`<button class="btn ${pfl.st==="__apr"?"":"ghost"}" data-pst="__apr">Aguardando minha aprova\u00e7\u00e3o \u00b7 ${mine}</button>`:""}<button class="btn ${pfl.st==="__aprall"?"":"ghost"}" data-pst="__aprall">Em aprova\u00e7\u00e3o \u00b7 ${all}</button></div>`})()}
   <div class="toolbar"><input id="prQ" type="search" placeholder="Buscar cliente, CPF/CNPJ, m\u00e1quina, n\u00ba\u2026" value="${esc(pfl.q)}" aria-label="Buscar propostas"></div>
   <section class="card"><div class="tbl"><table><thead><tr><th>N\u00ba</th><th>Emitida</th><th>Cliente</th><th>Equipamento</th><th class="num">Valor</th><th class="hide-sm">Filial</th><th class="hide-sm">Vendedor</th><th>Status</th></tr></thead><tbody>
   ${list.map(p=>{const f=filById(p.filialId);return `<tr class="click" data-prop="${esc(p.id)}"><td class="mono"><b>${esc(pnum(p.num))}</b></td><td class="muted" style="font-size:13px">${esc(String(p.emitido||"").slice(0,10))}</td><td><b>${esc(p.cliente&&p.cliente.razao)||"\u2014"}</b><div class="muted" style="font-size:12px">${esc(p.cliente&&p.cliente.cidade)}</div></td>
     <td style="font-size:13px">${(p.itens||[]).map(i=>`${esc(i.qtd)}\u00d7 ${esc(i.nome||i.codigo)}`).join("<br>")||"\u2014"}</td><td class="num">${brlv(propTot(p))}</td><td class="hide-sm" style="font-size:13px">${esc(f?f.rotulo:"\u2014")}</td><td class="hide-sm">${esc(p.vendedor)||"\u2014"}</td>
-    <td><span class="et" style="color:${PST_C[p.status]||"var(--idle)"}">${PST_L[p.status]||esc(p.status)}</span>${p.pedidoId&&(peds||[]).some(x=>x.id===p.pedidoId)?`<div class="muted mono" style="font-size:12px">Pedido ${esc(pnum(((peds||[]).find(x=>x.id===p.pedidoId)||{}).num))}</div>`:""}</td></tr>`}).join("")||`<tr><td colspan="8" class="empty">${props.length?"Nenhuma proposta com esse filtro.":"Nenhuma proposta ainda. Clique em + Nova proposta, ou abra um neg\u00f3cio no pipeline e use Fazer proposta."}</td></tr>`}
+    <td><span class="et" style="color:${PST_C[p.status]||"var(--idle)"}">${PST_L[p.status]||esc(p.status)}</span>${aprEstado(p)&&!temPed(p)?`<div style="font-size:12px;font-weight:600;color:${APR_C[aprEstado(p)]}">${minhaVez(p)?"● ":""}${APR_L[aprEstado(p)]}</div>`:""}${p.pedidoId&&(peds||[]).some(x=>x.id===p.pedidoId)?`<div class="muted mono" style="font-size:12px">Pedido ${esc(pnum(((peds||[]).find(x=>x.id===p.pedidoId)||{}).num))}</div>`:""}</td></tr>`}).join("")||`<tr><td colspan="8" class="empty">${props.length?"Nenhuma proposta com esse filtro.":"Nenhuma proposta ainda. Clique em + Nova proposta, ou abra um neg\u00f3cio no pipeline e use Fazer proposta."}</td></tr>`}
   </tbody></table></div></section>`;
 }
 const pdfl={q:""};
@@ -1488,6 +1536,7 @@ function openProp(id,pre){
   const opps=(pipeline||[]).filter(o=>!["faturado","perdido"].includes(o.estagio)||o.id===p.oppId);
   const fld=(k,l,v,extra="")=>`<label>${l}<input data-c="${k}" value="${esc(v)}" ${extra}></label>`;
   drawer(id?`Proposta ${pnum(p.num)}`:"Nova proposta",`
+    ${id&&base?aprPainel(base):""}
     <div class="row"><label>CNPJ de faturamento<select id="ppFil">${opt((pcfg.filiais||[]).map(f=>[f.id,(f.rotulo||f.cidade)+(f.cnpj?" \u00b7 "+f.cnpj:" (falta CNPJ)")]),p.filialId)}</select></label><label>Status<select id="ppSt">${opt(PSTAT.map(s=>[s[0],s[1]]),p.status)}</select></label></div>
     ${propHd("Cliente")}
     <label>Raz\u00e3o social / nome<input data-c="razao" list="dlCli" value="${esc(c.razao)}"><datalist id="dlCli">${clis.map(x=>`<option value="${esc(x.razao)}">`).join("")}</datalist></label>
@@ -1511,6 +1560,9 @@ function openProp(id,pre){
     <p class="muted" style="font-size:13px;margin:0">${p.emitido?"Emitida em "+esc(p.emitido)+". ":""}Garantia, entrega t\u00e9cnica e dados banc\u00e1rios v\u00eam de <b>Filiais e textos</b>.</p>`,
     `${id?'<div style="display:flex;gap:8px"><button class="btn danger" id="ppDel">Excluir</button><button class="btn ghost" id="ppDup">Duplicar</button><button class="btn ghost" id="ppPed">Gerar pedido</button></div>':"<span></span>"}<div style="display:flex;gap:8px"><button class="btn ghost" id="ppSave">Salvar</button><button class="btn" id="ppPdf">Salvar e gerar PDF</button></div>`);
   propWide();
+  {const sm=$("#aprSim"),no=$("#aprNo");if(sm)sm.onclick=async()=>{sm.disabled=true;await aprDecidir(id,sm.dataset.et,true,"");close()};
+   if(no)no.onclick=async()=>{const m=$("#aprMot").value.trim();if(!m){$("#aprMot").classList.add("falta");$("#aprMot").focus();toast("Escreva o motivo da reprovação");return}no.disabled=true;await aprDecidir(id,no.dataset.et,false,m);close()};}
+  if(EH_FIN||PERFIL==="gerente"){document.querySelectorAll(".drawer input:not(#aprMot),.drawer select,.drawer textarea:not(#aprMot)").forEach(e=>e.disabled=true);["ppSave","ppPdf","ppDel","ppDup","ppPed","ppAddIt"].forEach(k=>{const b=$("#"+k);if(b)b.style.display="none"})}
   $("#ppPagSel").onchange=()=>{const o=$("#ppPagSel").value==="OUT";$("#ppPag").hidden=!o;if(o)$("#ppPag").focus()};
   const sync=()=>{document.querySelectorAll("#ppItens [data-i]").forEach(el=>{const i=+el.dataset.i,f=el.dataset.f;if(f==="modeloId")return;its[i][f]=f==="qtd"||f==="valor"?(el.value===""?"":Number(el.value)):el.value});$("#ppTot").value=money2(propTot({itens:its}))};
   const drawIts=()=>{$("#ppItens").innerHTML=its.map((it,i)=>{const m=modById(it.modeloId);return `<div class="card" style="padding:12px;display:grid;grid-template-columns:72px 1fr;gap:12px;align-items:start">
@@ -1541,14 +1593,14 @@ function openProp(id,pre){
     if(vaz.length){vaz.forEach(e=>e.classList.add("falta"));vaz[0].focus();vaz[0].scrollIntoView({block:"center"});toast(`Todos os campos s\u00e3o obrigat\u00f3rios: falta${vaz.length>1?"m":""} ${vaz.length} campo${vaz.length>1?"s":""} (em vermelho)`);return false}
     if(!np.cliente.razao){ci("razao").focus();toast("Informe o cliente");return false}if(!np.itens.length||np.itens.some(i=>!i.nome&&!i.codigo)){toast("Escolha o modelo de cada equipamento");return false}if(np.itens.some(i=>/\{[^}]+\}/.test(i.descricao||""))){toast("Escolha os opcionais de cada equipamento");return false}if(np.itens.some(i=>!i.valor)){toast("Informe o valor de cada equipamento");return false}if(!np.pagamento){$("#ppPag").focus();toast("Digite a forma de pagamento");return false}if(!np.imposto){$("#ppImp").focus();toast("Escolha o ICMS");return false}if(!np.vendedor){$("#ppVend").focus();toast("Escolha o vendedor");return false}return true};
   const filOk=np=>{const f=filById(np.filialId);if(!f||!f.cnpj||!f.endereco){toast("Complete CNPJ e endere\u00e7o da filial "+(f?f.rotulo:"")+" em Filiais e textos");return false}return true};
-  const persist=async np=>{if(!np.num)np.num=Math.max(0,...props.map(x=>+x.num||0))+1;if(!np.emitido)np.emitido=agoraBR();const exists=props.some(x=>x.id===np.id);await saveProps(exists?props.map(x=>x.id===np.id?np:x):[...props,np],null);return np};
+  const persist=async np=>{np=aprPrepara(np,base);if(!np.num)np.num=Math.max(0,...props.map(x=>+x.num||0))+1;if(!np.emitido)np.emitido=agoraBR();const exists=props.some(x=>x.id===np.id);await saveProps(exists?props.map(x=>x.id===np.id?np:x):[...props,np],null);return np};
   $("#ppSave").onclick=async()=>{const np=read();if(!valid(np))return;await persist(np);toast("Proposta "+pnum(np.num)+" salva");close()};
   $("#ppPdf").onclick=async()=>{const np=read();if(!valid(np)||!filOk(np))return;const b=$("#ppPdf");b.disabled=true;b.textContent="Gerando PDF\u2026";
     try{if(np.status==="rascunho")np.status="enviada";const sv=await persist(np);await gerarPropPDF(sv);close()}finally{const x=$("#ppPdf");if(x){x.disabled=false;x.textContent="Salvar e gerar PDF"}}};
   if(id){let armed=false;$("#ppDel").onclick=async()=>{if(!armed){armed=true;$("#ppDel").textContent="Confirmar exclus\u00e3o";return}await saveProps(props.filter(x=>x.id!==id),"Proposta exclu\u00edda");close()};
     $("#ppDup").onclick=()=>{const np=read();openProp(null,{copy:np});toast("C\u00f3pia pronta. Ajuste e salve como nova proposta.")};
     if(p.pedidoId&&(peds||[]).some(x=>x.id===p.pedidoId))$("#ppPed").textContent="Ver pedido";
-    $("#ppPed").onclick=async()=>{const np=read();if(np.pedidoId&&(peds||[]).some(x=>x.id===np.pedidoId)){openPedido(np.pedidoId);return}if(np.status!=="aceita"){$("#ppSt").classList.add("falta");$("#ppSt").focus();toast("Marque o status como Aceita para gerar o pedido");return}if(!valid(np))return;const sv=await persist(np);openPedido(null,sv)}}
+    $("#ppPed").onclick=async()=>{const np=read();if(np.pedidoId&&(peds||[]).some(x=>x.id===np.pedidoId)){openPedido(np.pedidoId);return}if(np.status!=="aceita"){$("#ppSt").classList.add("falta");$("#ppSt").focus();toast("Marque o status como Aceita para gerar o pedido");return}if(!valid(np))return;const sv=await persist(np);const ae=aprEstado(sv);if(ae!=="ok"){toast(ae==="ag_com"||ae==="ag_fin"?"Proposta enviada para aprovação: "+APR_L[ae].toLowerCase()+". O pedido só sai depois das duas aprovações.":APR_L[ae]+". Ajuste e reenvie.");close();return}openPedido(null,sv)}}
 }
 async function savePeds(next,msg){if(!db)return;return queue(async()=>{try{await db.doc("app/pedidos").set({items:next});peds=next;render();if(msg)toast(msg)}catch(e){toast(e&&e.code==="invalid_argument"?"Sem permiss\u00e3o para editar":"N\u00e3o foi poss\u00edvel salvar. Tente de novo.")}})}
 const unitMatch=(u,it)=>{const a=normM(u.modelo),g=normM(u.grupo),b=normM((it.codigo||"")+" "+(it.nome||""));return !!a&&(b.includes(a)||(!!g&&b.includes(g)))};

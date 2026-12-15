@@ -249,7 +249,7 @@ let SESSAO=null;
 try{ SESSAO=JSON.parse(localStorage.getItem("sessao")||"null"); }catch(_){}
 const MEC=()=>!!(SESSAO&&SESSAO.perfil==="mecanico");
 const DIR=()=>!!(SESSAO&&SESSAO.perfil==="diretoria");
-const SO_COM=()=>!!(SESSAO&&["assistente","gerente"].includes(SESSAO.perfil)); // logins só do comercial
+const SO_COM=()=>!!(SESSAO&&["assistente","gerente","financeiro"].includes(SESSAO.perfil)); // logins só do comercial
 const CENTRAL=()=>!!(SESSAO&&(SESSAO.admin||SESSAO.perfil==="central"));
 const INICIO_ENVIO="2026-11-23"; // atendimentos a partir desta data entram na fila de envio da central
 const salvarSessao=s=>{ SESSAO=s; try{ s? localStorage.setItem("sessao",JSON.stringify(s)) : localStorage.removeItem("sessao"); }catch(_){} };
@@ -445,7 +445,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-14b";
+const APP_VERSAO="2026-12-15a";
 /* ---------- endereço antigo: aviso de mudança ---------- */
 (function(){ if(location.hostname!=="pedroinojosa5.github.io") return;
   const NOVO="https://rodoapmaquinas.github.io/";
