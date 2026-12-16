@@ -1493,8 +1493,17 @@ const EH_DIR=PERFIL==="diretoria", EH_FIN=PERFIL==="financeiro";
 const MG_PAD={nac:"",pis:"",cofins:"",cmv:"",armaz:"",icmsT:4,divT:90,pago:20,preco:"",icmsV:7,pisV:0,cofinsV:0,irpj:2.2,csll:1.188,comis:1.5,mc:1,frete:1,banco:0,alvo:33};
 const MG_FIXO={divT:90,pago:20,pisV:0,cofinsV:0,irpj:2.2,csll:1.188};
 function mgNum(s){s=String(s==null?"":s).trim().replace(/[R$\s%]/g,"");if(!s)return 0;if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");return +s||0}
-const mgEx=mod=>/^FR(18|30|36|60)(?!\d)/.test(String(mod||"").toUpperCase().replace(/[\s-]/g,""));
-function mgMeta(mod){const x=String(mod||"").toUpperCase().replace(/[\s-]/g,""),fr=x.match(/^FR(\d+)/);if(/^FL/.test(x))return 35;if(/^FB/.test(x))return 15;if(/^FY|^FS/.test(x))return 20;if(fr)return +fr[1]<80?35:25;return null}
+const mgTok=mod=>{const x=String(mod||"").toUpperCase().replace(/[\s-]/g,"");const m=x.match(/F[LRBYS]\d+[A-Z0-9]*/);return m?m[0]:x};
+const mgEx=mod=>/^FR(18|30|36|60)(?!\d)/.test(mgTok(mod));
+function mgLinha(mod){const x=mgTok(mod),fr=x.match(/^FR(\d+)/);if(/^FL/.test(x))return "Carregadeira";if(/^FB/.test(x))return "Retroescavadeira";if(/^FY|^FS/.test(x))return "Rolo compactador";if(fr)return +fr[1]<80?"Mini escavadeira":"Escavadeira";return "Outros"}
+function segTabela(itens,titulo){if(!itens.length)return "";const g={};itens.forEach(x=>{const k=mgLinha(x.modelo);const o=g[k]=g[k]||{preco:0,total:0,meta:mgMeta(x.modelo)};o.preco+=x.preco;o.total+=x.total});
+  const P=itens.reduce((a,x)=>a+x.preco,0),T=itens.reduce((a,x)=>a+x.total,0),comMeta=itens.filter(x=>mgMeta(x.modelo)!=null),PM=comMeta.reduce((a,x)=>a+x.preco,0),metaP=PM?comMeta.reduce((a,x)=>a+x.preco*mgMeta(x.modelo),0)/PM:null;
+  const pc=v=>v.toFixed(1).replace(".",",")+"%",ok=(p2,m)=>m==null?"":p2>=m?'<b style="color:#2e7d32">\u2714 na meta</b>':'<b style="color:#c2452d">\u2716 abaixo</b>',cor=(p2,m)=>m==null?"inherit":p2>=m?"#2e7d32":"#c2452d";
+  const rows=Object.entries(g).sort((a,b)=>b[1].preco-a[1].preco).map(([k,o])=>{const p2=o.preco?o.total/o.preco*100:0;return `<tr><td>${esc(k)}</td><td class="num">${brlv(o.preco)}</td><td class="num">${brlv(o.total)}</td><td class="num"><b style="color:${cor(p2,o.meta)}">${pc(p2)}</b></td><td class="num">${o.meta!=null?o.meta+"%":"\u2014"}</td><td>${ok(p2,o.meta)}</td></tr>`}).join("");
+  const pt=P?T/P*100:0;
+  return `<div style="margin-top:10px"><div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">${titulo}</div><div class="tbl"><table style="font-size:13px"><thead><tr><th>Segmento</th><th class="num">Faturamento</th><th class="num">Margem</th><th class="num">%</th><th class="num">Meta</th><th></th></tr></thead><tbody>${rows}</tbody>
+  <tfoot><tr style="border-top:2px solid var(--line)"><td><b>Total</b></td><td class="num"><b>${brlv(P)}</b></td><td class="num"><b>${brlv(T)}</b></td><td class="num"><b style="color:${cor(pt,metaP)}">${pc(pt)}</b></td><td class="num"><b>${metaP!=null?pc(metaP):"\u2014"}</b><div class="muted" style="font-size:11px">meta ponderada</div></td><td>${ok(pt,metaP)}</td></tr></tfoot></table></div></div>`}
+function mgMeta(mod){const x=mgTok(mod),fr=x.match(/^FR(\d+)/);if(/^FL/.test(x))return 35;if(/^FB/.test(x))return 15;if(/^FY|^FS/.test(x))return 20;if(fr)return +fr[1]<80?35:25;return null}
 function mgCalc(f){f=Object.assign({},f,MG_FIXO);if(f.modelo){f.icmsT=mgEx(f.modelo)?12:4;const mt=mgMeta(f.modelo);if(mt)f.alvo=mt}
   const n=k=>mgNum(f[k]),p=k=>mgNum(f[k])/100,nac=n("nac"),custoAL=nac-n("pis")-n("cofins")+n("cmv")+n("armaz");
   const nfT=p("divT")?nac/p("divT"):0,icmsDest=nfT*p("icmsT"),icmsPago=icmsDest*p("pago");
@@ -1521,7 +1530,7 @@ let nfsProm=null;
 function nfsCarregar(){if(!EH_DIR)return Promise.resolve();if(nfsProm)return nfsProm;nfsCarr=true;
   return nfsProm=Promise.all([window.__centralCall?window.__centralCall("nfsChassi").then(r=>r.itens||{}):Promise.resolve({}),db&&db.doc?db.doc("app/margens").get().then(x=>((x.data()||{}).itens)||{}).catch(()=>({})):Promise.resolve({})])
     .then(([a,b])=>{NFS=a;MGS=b;if(view==="pedidos"||view==="painel")render()}).catch(()=>{NFS={};MGS={};if(view==="pedidos"||view==="painel")render()})}
-function margemPedido(pd){if(!NFS)return null;let preco=0,total=0,falta=[],estim=false,meta=null,n0=0;
+function margemPedido(pd){if(!NFS)return null;let preco=0,total=0,falta=[],estim=false,meta=null,n0=0;const itens=[];
   for(const i of (pd.itens||[])){const ch=String(i.chassi||"").toUpperCase().trim();const q=+i.qtd||1;
     const nf=ch?NFS[ch]:null,sv=ch&&MGS?MGS[ch]:null,mod=(nf&&nf.modelo)||i.nome||i.codigo||"";if(meta==null)meta=mgMeta(mod);
     if(!ch){falta.push("chassi");continue}
@@ -1530,8 +1539,8 @@ function margemPedido(pd){if(!NFS)return null;let preco=0,total=0,falta=[],estim
     if(!(sv&&mgNum(sv.nac)))f.nac=nf.entrada.valor;
     if(nf&&nf.venda)f.preco=nf.venda.valor;else{f.preco=(+i.valor||0);estim=true}
     if(!(sv&&sv.icmsV!=null&&sv.icmsV!==""))f.icmsV=mgEx(f.modelo)?12:(nf&&nf.estado==="PE")?7:4;
-    const r=mgCalc(f);preco+=r.preco*(nf&&nf.venda?1:q);total+=r.total*(nf&&nf.venda?1:q);n0++}
-  return {n:n0,preco,total,pct:preco?total/preco:0,falta,estim,meta}}
+    const r=mgCalc(f),mq=(nf&&nf.venda?1:q);preco+=r.preco*mq;total+=r.total*mq;itens.push({modelo:f.modelo,preco:r.preco*mq,total:r.total*mq});n0++}
+  return {n:n0,preco,total,pct:preco?total/preco:0,falta,estim,meta,itens}}
 function mgItemF(l){const ch=String(l.chassi||"").toUpperCase().trim(),nf=ch&&NFS?NFS[ch]:null,sv=ch&&MGS?MGS[ch]:null;
   const f=Object.assign({},MG_PAD,sv||{},{modelo:String((nf&&nf.modelo)||l.nome||l.codigo||"").toUpperCase()});
   if(!(sv&&mgNum(sv.nac))&&nf&&nf.entrada)f.nac=nf.entrada.valor;
@@ -1557,19 +1566,19 @@ async function mgSalvarPedido(ls){if(!EH_DIR||!db)return;
     it[ch]={...(it[ch]||{}),nac:mgNum(f.nac)||"",preco:f.preco,icmsV:f.icmsV,comis:f.comis,mc:f.mc,frete:+f.frete.toFixed(4),freteValor:f.freteValor,modelo:f.modelo,em:new Date().toISOString(),por:"diretoria"};n++});
   if(n){await db.doc("app/margens").set({...cur,itens:it});MGS=it}}
 const MESES_PT=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
-function totalBrutoMes(){if(!NFS||!vendas||!units)return null;const mes=today.slice(0,7);let total=0,fat=0,n=0,fatTodas=0;const sem=[];
+function totalBrutoMes(){if(!NFS||!vendas||!units)return null;const mes=today.slice(0,7);let total=0,fat=0,n=0,fatTodas=0;const its=[];const sem=[];
   vendas.filter(v=>["faturada","entregue"].includes(v.etapa)&&String(v.dataFechamento||"").slice(0,7)===mes).forEach(v=>{
     const u=units.find(x=>x.id===v.unitId);const pdx=(peds||[]).find(p=>p.id===v.pedidoId);const it=pdx?(pdx.itens||[]).find(i=>i.unitId===v.unitId):null;
     const l={chassi:(it&&it.chassi)||(u&&u.chassi)||"",valor:+v.valor||(it&&+it.valor)||0,nome:(it&&(it.nome||it.codigo))||(u&&u.modelo)||""};
     const {ch,f}=mgItemF(l);n++;fatTodas+=l.valor;
     if(!ch||!mgNum(f.nac)){sem.push(((u&&u.modelo)||l.nome)+" "+(v.cliente||""));return}
-    const r=mgCalc(f);total+=r.total;fat+=r.preco});
-  return {mes:MESES_PT[+mes.slice(5,7)-1],n,total,fat,fatTodas,sem}}
+    const r=mgCalc(f);total+=r.total;fat+=r.preco;its.push({modelo:f.modelo,preco:r.preco,total:r.total})});
+  return {mes:MESES_PT[+mes.slice(5,7)-1],n,total,fat,fatTodas,sem,its}}
 function totalBrutoHtml(){if(!EH_DIR)return "";const t=totalBrutoMes();if(!t)return `<section class="card" style="padding:12px 16px;margin-bottom:12px"><span class="muted">Calculando total bruto do mês…</span></section>`;
   return `<section class="card" style="padding:12px 16px;margin-bottom:12px;display:flex;gap:24px;flex-wrap:wrap;align-items:center">
     <div><div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.06em">Total faturamento ${esc(t.mes)}</div><div style="font-family:var(--display);font-size:28px;font-weight:700">${t.fatTodas?brlv(t.fatTodas):"R$ 0"}</div></div>
-    <div><div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.06em">Total margem bruta ${esc(t.mes)}</div><div style="font-family:var(--display);font-size:28px;font-weight:700;color:${t.total<0?"#c2452d":"#2e7d32"}">${t.total?brlv(t.total):"R$ 0"}${t.fat?` <span style="font-size:16px">${(t.total/t.fat*100).toFixed(1).replace(".",",")}%</span>`:""}</div></div>
-    <div class="muted" style="font-size:13px">${t.n} máquina${t.n===1?"":"s"} faturada${t.n===1?"":"s"} em ${esc(t.mes)} · <b>${t.n-t.sem.length} de ${t.n}</b> com margem calculada${t.fat&&t.fat!==t.fatTodas?" (margem sobre "+brlv(t.fat)+")":""}${t.sem.length?`<br><span style="color:#c2452d">Fora do total (sem NF de entrada): ${esc(t.sem.join("; "))}</span>`:""}</div></section>`}
+    <div><div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.06em">Total margem bruta ${esc(t.mes)}</div><div style="font-family:var(--display);font-size:28px;font-weight:700;color:${(()=>{const cm=t.its.filter(x=>mgMeta(x.modelo)!=null),pm=cm.reduce((a,x)=>a+x.preco,0),mp=pm?cm.reduce((a,x)=>a+x.preco*mgMeta(x.modelo),0)/pm:null;return t.total<0||(mp!=null&&t.fat&&t.total/t.fat*100<mp)?"#c2452d":"#2e7d32"})()}">${t.total?brlv(t.total):"R$ 0"}${t.fat?` <span style="font-size:16px">${(t.total/t.fat*100).toFixed(1).replace(".",",")}%</span>`:""}</div></div>
+    <div class="muted" style="font-size:13px">${t.n} máquina${t.n===1?"":"s"} faturada${t.n===1?"":"s"} em ${esc(t.mes)} · <b>${t.n-t.sem.length} de ${t.n}</b> com margem calculada${t.fat&&t.fat!==t.fatTodas?" (margem sobre "+brlv(t.fat)+")":""}${t.sem.length?`<br><span style="color:#c2452d">Fora do total (sem NF de entrada): ${esc(t.sem.join("; "))}</span>`:""}</div><div style="flex-basis:100%">${segTabela(t.its,"Margem por segmento · máquinas faturadas em "+t.mes)}</div></section>`}
 function margemCel(pd){if(!EH_DIR)return "";if(!NFS)return `<td class="num muted" style="font-size:12px">…</td>`;const m=margemPedido(pd);
   if(!m||!m.n)return `<td class="num muted" style="font-size:12px">${m&&m.falta.length?"falta "+esc(m.falta.join(", ")):"—"}</td>`;
   const ok=m.meta!=null?(m.pct*100>=m.meta):null,cor=m.total<0||ok===false?"#c2452d":ok?"#2e7d32":"inherit";
@@ -1667,6 +1676,7 @@ function vPropostas(){
 }
 const pdfl={q:""};
 const temPed=p=>!!p.pedidoId&&(peds||[]).some(x=>x.id===p.pedidoId);
+const segIts=[];
 function vPedidos(){
   if(!peds||!pcfg||!props)return `<div class="empty">Carregando pedidos\u2026</div>`;
   if(EH_DIR)nfsCarregar();
@@ -1678,8 +1688,8 @@ function vPedidos(){
   <section class="card"><div class="tbl"><table><thead><tr><th>N\u00ba</th><th>Data</th><th>Cliente</th><th>Equipamento</th><th class="num">Valor</th><th class="hide-sm">Proposta</th><th class="hide-sm">Vendedor</th><th>Venda</th>${EH_DIR?'<th class="num" title="Margem do grupo (Rodoap M\u00e1quinas + Rodom\u00e1quinas) pela NF de entrada e NF de venda do chassi">Margem</th>':""}</tr></thead><tbody>
   ${list.map(pd=>`<tr class="click" data-ped="${esc(pd.id)}"><td class="mono"><b>${esc(pnum(pd.num))}</b></td><td class="muted" style="font-size:13px">${esc(String(pd.emitido||"").slice(0,10))}</td><td><b>${esc(pd.cliente&&pd.cliente.razao)||"\u2014"}</b><div class="muted" style="font-size:12px">${esc(pd.cliente&&pd.cliente.cidade)}</div></td>
     <td style="font-size:13px">${(pd.itens||[]).map(i=>`${esc(i.nome||i.codigo)}<div class="muted mono" style="font-size:12px">${esc(i.chassi||"")}${i.ano?" \u00b7 "+esc(i.ano):""}</div>`).join("")||"\u2014"}</td><td class="num">${brlv(propTot(pd))}</td><td class="hide-sm mono">${pd.propNum?esc(pnum(pd.propNum)):"\u2014"}</td><td class="hide-sm">${esc(pd.vendedor)||"\u2014"}</td><td>${esc(etq(pd))}</td>${margemCel(pd)}</tr>`).join("")||`<tr><td colspan="${EH_DIR?9:8}" class="empty">${peds.length?"Nenhum pedido com essa busca.":"Nenhum pedido ainda. Abra uma proposta aceita em Propostas e use Gerar pedido."}</td></tr>`}
-  </tbody>${EH_DIR&&NFS&&list.length?(()=>{let t=0,pr=0,n=0,e=0;list.forEach(pd=>{const m=margemPedido(pd);if(m&&m.n){t+=m.total;pr+=m.preco;n++;if(m.estim)e++}});
-    return `<tfoot><tr style="border-top:2px solid var(--line)"><td colspan="4"><b>Totais</b><div class="muted" style="font-size:12px">${n} de ${list.length} pedidos com margem${e?" \u00b7 "+e+" estimada"+(e>1?"s":"")+" (sem NF de venda)":""}</div></td><td class="num"><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em">Total faturamento</div><b>${brlv(list.reduce((a,pd)=>a+propTot(pd),0))}</b></td><td class="hide-sm"></td><td class="hide-sm"></td><td></td><td class="num" style="white-space:nowrap"><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em">Total margem bruta</div><b style="color:${t<0?"#c2452d":"inherit"}">${pr?(t/pr*100).toFixed(1).replace(".",",")+"%":"\u2014"}</b><div style="font-size:13px"><b>${brlv(t)}</b></div></td></tr></tfoot>`})():""}</table></div></section>`;
+  </tbody>${EH_DIR&&NFS&&list.length?(()=>{let t=0,pr=0,n=0,e=0;segIts.length=0;list.forEach(pd=>{const m=margemPedido(pd);if(m&&m.n){t+=m.total;pr+=m.preco;n++;if(m.estim)e++;segIts.push(...m.itens)}});
+    return `<tfoot><tr style="border-top:2px solid var(--line)"><td colspan="4"><b>Totais</b><div class="muted" style="font-size:12px">${n} de ${list.length} pedidos com margem${e?" \u00b7 "+e+" estimada"+(e>1?"s":"")+" (sem NF de venda)":""}</div></td><td class="num"><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em">Total faturamento</div><b>${brlv(list.reduce((a,pd)=>a+propTot(pd),0))}</b></td><td class="hide-sm"></td><td class="hide-sm"></td><td></td><td class="num" style="white-space:nowrap"><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em">Total margem bruta</div><b style="color:${(()=>{const cm=segIts.filter(x=>mgMeta(x.modelo)!=null),pm=cm.reduce((a,x)=>a+x.preco,0),mp=pm?cm.reduce((a,x)=>a+x.preco*mgMeta(x.modelo),0)/pm:null;return t<0||(mp!=null&&pr&&t/pr*100<mp)?"#c2452d":"#2e7d32"})()}">${pr?(t/pr*100).toFixed(1).replace(".",",")+"%":"\u2014"}</b><div style="font-size:13px"><b>${brlv(t)}</b></div></td></tr></tfoot>`})():""}</table></div></section>${EH_DIR&&NFS&&segIts.length?`<section class="card" style="padding:12px 16px;margin-top:12px">${segTabela(segIts,"Margem por segmento · pedidos listados")}</section>`:""}`;
 }
 function bindPeds(){
   document.querySelectorAll("[data-ped]").forEach(r=>r.addEventListener("click",()=>openPedido(r.dataset.ped)));
