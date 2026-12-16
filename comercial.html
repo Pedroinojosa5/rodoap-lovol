@@ -1499,8 +1499,22 @@ function mgCalc(f){f=Object.assign({},f,MG_FIXO);if(f.modelo){f.icmsT=mgEx(f.mod
   const nfT=p("divT")?nac/p("divT"):0,icmsDest=nfT*p("icmsT"),icmsPago=icmsDest*p("pago");
   const pisT=nfT*0.519*0.02,cofT=nfT*0.519*0.096,irT=nfT*0.08*0.25,csT=nfT*0.12*0.09;
   const lucro1=nfT-custoAL-icmsPago-pisT-cofT-irT-csT,custoPE=nfT-icmsDest,preco=n("preco");
-  const desp2=[p("icmsV"),p("pisV"),p("cofinsV"),p("irpj"),p("csll"),p("comis"),p("mc"),p("frete"),p("banco")].reduce((t,x)=>t+preco*x,0),lucro2=preco-custoPE-desp2;
-  return {preco,total:lucro1+lucro2,lucro1,lucro2,custoPE}}
+  const L2=[["ICMS da venda",p("icmsV")],["PIS",p("pisV")],["COFINS",p("cofinsV")],["IRPJ",p("irpj")],["CSLL",p("csll")],["Comissão de vendas",p("comis")],["Margem de contribuição",p("mc")],["Frete",p("frete")],["Comissão banco Randon",p("banco")]].map(([nm,pc])=>[nm,pc,preco*pc]);
+  const desp2=L2.reduce((t,x)=>t+x[2],0),lucro2=preco-custoPE-desp2;
+  return {preco,total:lucro1+lucro2,lucro1,lucro2,custoPE,nac,custoAL,nfT,icmsT:f.icmsT,icmsDest,icmsPago,pisT,cofT,irT,csT,pisC:n("pis"),cofC:n("cofins"),L2}}
+function mgDetalhe(r){const pc=v=>(v*100).toFixed(2).replace(".",",")+"%",ln=(a,b,c,bold)=>`<tr${bold?' style="font-weight:700;border-top:1px solid var(--line)"':""}><td>${a}</td><td class="num">${b}</td><td class="num muted">${c||""}</td></tr>`,R=v=>"R$ "+Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+  return `<details style="margin-top:6px"><summary style="cursor:pointer;font-weight:600">Ver impostos e despesas</summary>
+  <table style="width:100%;font-size:13px;margin-top:6px;border-collapse:collapse"><tbody>
+  <tr><td colspan="3" style="padding-top:4px"><b>Rodoap Máquinas (AL) → transferência</b></td></tr>
+  ${ln("Custo nacionalizado (NF de entrada)",R(r.nac))}${r.pisC||r.cofC?ln("PIS + COFINS a crédito","− "+R(r.pisC+r.cofC)):""}
+  ${ln("NF de transferência",R(r.nfT))}${ln("ICMS da transferência (pago)",R(r.icmsPago),"ICMS "+String(r.icmsT).replace(".",",")+"%")}
+  ${ln("PIS + COFINS a débito",R(r.pisT+r.cofT))}${ln("IRPJ + CSLL",R(r.irT+r.csT))}${ln("Lucro Rodoap Máquinas",R(r.lucro1),r.nfT?pc(r.lucro1/r.nfT):"",1)}
+  <tr><td colspan="3" style="padding-top:8px"><b>Rodomáquinas → venda ao cliente</b></td></tr>
+  ${ln("Preço de venda",R(r.preco))}${ln("Custo da máquina (transferência − ICMS)",R(r.custoPE))}
+  ${r.L2.filter(x=>x[1]).map(([nm,p2,v])=>ln(nm,R(v),pc(p2))).join("")}
+  ${ln("Lucro Rodomáquinas",R(r.lucro2),r.preco?pc(r.lucro2/r.preco):"",1)}
+  ${ln("Margem do chassi (grupo)",R(r.total),r.preco?pc(r.total/r.preco):"",1)}
+  </tbody></table></details>`}
 let NFS=null,MGS=null,nfsCarr=false;
 let nfsProm=null;
 function nfsCarregar(){if(!EH_DIR)return Promise.resolve();if(nfsProm)return nfsProm;nfsCarr=true;
@@ -1535,7 +1549,7 @@ function mgMostra(box,l){const {ch,nf,f}=mgLer(box,l);const out=box.querySelecto
   if(!ch){out.textContent="Informe o chassi para calcular.";return}
   if(!mgNum(f.nac)){out.innerHTML="Sem NF de entrada para este chassi — a margem aparece quando a NF de entrada for anexada.";return}
   const r=mgCalc(f),pc=r.preco?r.total/r.preco*100:0,mt=mgMeta(f.modelo),cor=r.total<0||(mt!=null&&pc<mt)?"#c2452d":"#2e7d32";
-  out.innerHTML=`Custo NF entrada ${brlv(mgNum(f.nac))} · venda ${brlv(r.preco)}${nf&&nf.venda?" (NF "+esc(nf.venda.numero)+")":" (valor do pedido)"}<br><b style="color:${cor};font-size:15px">${pc.toFixed(1).replace(".",",")}% · ${brlv(r.total)}</b>${mt!=null?" · meta "+mt+"%":""}`}
+  out.innerHTML=`Custo NF entrada ${brlv(mgNum(f.nac))} · venda ${brlv(r.preco)}${nf&&nf.venda?" (NF "+esc(nf.venda.numero)+")":" (valor do pedido)"}<br><b style="color:${cor};font-size:15px">${pc.toFixed(1).replace(".",",")}% · ${brlv(r.total)}</b>${mt!=null?" · meta "+mt+"%":""}${mgDetalhe(r)}`}
 async function mgSalvarPedido(ls){if(!EH_DIR||!db)return;
   const cur=await db.doc("app/margens").get().then(x=>x.data()||{}).catch(()=>({}));const it={...(cur.itens||{})};let n=0;
   ls.forEach((l,i)=>{const box=document.querySelector(`[data-mg="${i}"]`);if(!box)return;const {ch,f}=mgLer(box,l);if(!ch)return;
