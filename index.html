@@ -445,7 +445,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-16k";
+const APP_VERSAO="2026-12-16l";
 /* ---------- endereço antigo: aviso de mudança ---------- */
 (function(){ if(location.hostname!=="pedroinojosa5.github.io") return;
   const NOVO="https://rodoapmaquinas.github.io/";
@@ -781,6 +781,7 @@ function viewMaquina(main){
     main.append(el("div",{class:"panel",style:"margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"},
       el("div",{}, el("b",{},"Pós-venda desta máquina: "), brl(tot), el("span",{class:"sub"}," · "+pv.length+" NF(s) de peças e serviços")),
       el("button",{class:"btn ghost",onclick:()=>go({v:"cliente",uf:m.estado||"X",cliente:m.cliente,aba:"posvenda",vinPv:m.vin})},"Abrir pós-venda do cliente"))); }
+  if(!MEC()&&m.cliente) main.append(btnVidaMaquina(m.cliente,cliDe(m.estado||"X",m.cliente)||{},[m],(m.posvenda||[]).map(x=>({...x,vin:m.vin,modelo:m.modelo})),"⬇ Baixar vida desta máquina"));
   const g=el("div",{class:"grid big"});
   if(canAdmin) setTimeout(()=>{ const ls=lancs.filter(l=>l.vin===m.vin);
     const msg=el("div",{class:"note hidden",id:"delmaq-msg"});
@@ -2293,12 +2294,13 @@ function viewCliente2(main){
     main.append(g);
   } else if(aba==="contatos") abaContatos(main,uf,nome,c);
   else abaPosVenda(main,uf,nome,list,pv);
-  if(!MEC()&&list.length) main.append(el("button",{class:"btn primary",id:"btn-hist",title:"Baixar em PDF todo o histórico das máquinas deste cliente",
-    style:"position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:50;box-shadow:0 6px 18px rgba(0,0,0,.25);padding:14px 20px;font-weight:700;border-radius:999px",
-    onclick:async ev=>{ const b=ev.currentTarget; const t=b.textContent; b.disabled=true; b.textContent="Gerando PDF…"; let nf=0; try{ await baixarHistoricoCliente(nome,c,list,pv,()=>{ nf++; b.textContent="Gerando PDF… "+nf+" fotos"; }); } catch(e){ alert("Não consegui gerar o histórico: "+e.message); } finally{ b.disabled=false; b.textContent=t; } }},"⬇ Baixar vida da máquina"));
+  if(!MEC()&&list.length===1) main.append(btnVidaMaquina(nome,c,list,pv,"⬇ Baixar vida da máquina"));
 }
 
 /* ---- Histórico completo do cliente (vida da máquina) em PDF ---- */
+function btnVidaMaquina(nome,c,list,pv,rotulo){ return el("button",{class:"btn primary",id:"btn-hist",title:"Baixar em PDF o relatório completo de todos os atendimentos",
+    style:"position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:50;box-shadow:0 6px 18px rgba(0,0,0,.25);padding:14px 20px;font-weight:700;border-radius:999px",
+    onclick:async ev=>{ const b=ev.currentTarget; const t=b.textContent; b.disabled=true; b.textContent="Gerando PDF…"; let nf=0; try{ await baixarHistoricoCliente(nome,c,list,pv,()=>{ nf++; b.textContent="Gerando PDF… "+nf+" fotos"; }); } catch(e){ alert("Não consegui gerar o histórico: "+e.message); } finally{ b.disabled=false; b.textContent=t; } }},rotulo); }
 async function imgDataUrl(src){ try{ const r=await fetch(src); const b=await r.blob(); return await new Promise(ok=>{ const fr=new FileReader(); fr.onload=()=>ok(fr.result); fr.readAsDataURL(b); }); }catch(e){ return null; } }
 async function fotoJpeg(ref){ try{ const u=await urlDe(ref); if(!u) return null; const img=await new Promise((ok,er)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=er; i.src=u; });
   const k=Math.min(1,900/Math.max(img.naturalWidth,img.naturalHeight)); const cv=document.createElement("canvas"); cv.width=Math.round(img.naturalWidth*k); cv.height=Math.round(img.naturalHeight*k);
@@ -2376,7 +2378,7 @@ async function baixarHistoricoCliente(nome,c,list,pv,prog){
   const n=doc.internal.getNumberOfPages();
   for(let i=1;i<=n;i++){ doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(143,153,162);
     doc.text("Rodoap Máquinas · Central de atendimento 0800 000 4756 · contato@rodoapmaquinas.com.br",M,290); doc.text("Página "+i+" de "+n,W-M,290,{align:"right"}); }
-  const arq="Vida da maquina - "+String(nome).replace(/[\\/:*?"<>|]/g,"").slice(0,60)+" - "+new Date().toISOString().slice(0,10)+".pdf";
+  const arq="Vida da maquina - "+(list.length===1?(list[0].modelo||"")+" "+list[0].vin+" - ":"")+String(nome).replace(/[\\/:*?"<>|]/g,"").slice(0,60)+" - "+new Date().toISOString().slice(0,10)+".pdf";
   doc.save(arq);
 }
 
