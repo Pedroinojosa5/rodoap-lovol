@@ -445,7 +445,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-16j";
+const APP_VERSAO="2026-12-16k";
 /* ---------- endereço antigo: aviso de mudança ---------- */
 (function(){ if(location.hostname!=="pedroinojosa5.github.io") return;
   const NOVO="https://rodoapmaquinas.github.io/";
@@ -2295,12 +2295,15 @@ function viewCliente2(main){
   else abaPosVenda(main,uf,nome,list,pv);
   if(!MEC()&&list.length) main.append(el("button",{class:"btn primary",id:"btn-hist",title:"Baixar em PDF todo o histórico das máquinas deste cliente",
     style:"position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:50;box-shadow:0 6px 18px rgba(0,0,0,.25);padding:14px 20px;font-weight:700;border-radius:999px",
-    onclick:async ev=>{ const b=ev.currentTarget; const t=b.textContent; b.disabled=true; b.textContent="Gerando PDF…"; try{ await baixarHistoricoCliente(nome,c,list,pv); } catch(e){ alert("Não consegui gerar o histórico: "+e.message); } finally{ b.disabled=false; b.textContent=t; } }},"⬇ Baixar vida da máquina"));
+    onclick:async ev=>{ const b=ev.currentTarget; const t=b.textContent; b.disabled=true; b.textContent="Gerando PDF…"; let nf=0; try{ await baixarHistoricoCliente(nome,c,list,pv,()=>{ nf++; b.textContent="Gerando PDF… "+nf+" fotos"; }); } catch(e){ alert("Não consegui gerar o histórico: "+e.message); } finally{ b.disabled=false; b.textContent=t; } }},"⬇ Baixar vida da máquina"));
 }
 
 /* ---- Histórico completo do cliente (vida da máquina) em PDF ---- */
 async function imgDataUrl(src){ try{ const r=await fetch(src); const b=await r.blob(); return await new Promise(ok=>{ const fr=new FileReader(); fr.onload=()=>ok(fr.result); fr.readAsDataURL(b); }); }catch(e){ return null; } }
-async function baixarHistoricoCliente(nome,c,list,pv){
+async function fotoJpeg(ref){ try{ const u=await urlDe(ref); if(!u) return null; const img=await new Promise((ok,er)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=er; i.src=u; });
+  const k=Math.min(1,900/Math.max(img.naturalWidth,img.naturalHeight)); const cv=document.createElement("canvas"); cv.width=Math.round(img.naturalWidth*k); cv.height=Math.round(img.naturalHeight*k);
+  cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height); return {d:cv.toDataURL("image/jpeg",.72),w:cv.width,h:cv.height}; }catch(e){ return null; } }
+async function baixarHistoricoCliente(nome,c,list,pv,prog){
   if(!window.jspdf){ await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"); }
   const {jsPDF}=window.jspdf; const doc=new jsPDF({unit:"mm",format:"a4"}); const W=210, M=14; let y=14;
   const logo=await imgDataUrl("logo-rodoap.png");
@@ -2331,6 +2334,34 @@ async function baixarHistoricoCliente(nome,c,list,pv){
       head:[["Data","Atendimento","Horímetro","Técnico","Situação","Observações"]],
       body:ls.map(l=>[l.data?fmtDate(l.data):"—",(CATS[l.tipo]?.nome||l.tipo)+(l.revisao?" · "+l.revisao:""),l.horimetro?l.horimetro+" h":"",l.tecnico||"",sit(l),[l.defeito,typeof l.pecas==="string"?l.pecas:null,l.obs,l.statusPortal==="recusado"&&l.retornoLovol?"Retorno LOVOL: "+l.retornoLovol:null,l.relatorio&&l.relatorio.token?"Relatório com fotos: "+LINK_APP()+"?r="+l.relatorio.token:null].filter(Boolean).join(" · ").slice(0,400)])});
     y=doc.lastAutoTable.finalY+4;
+    // relatório completo de cada atendimento, com as fotos
+    for(const l of ls){
+      if(y>240){ doc.addPage(); y=16; }
+      doc.setDrawColor(255,193,2); doc.setLineWidth(.8); doc.line(M,y,M,y+9); doc.setLineWidth(.2);
+      doc.setFont("helvetica","bold"); doc.setFontSize(10); doc.setTextColor(31,35,38);
+      doc.text((CATS[l.tipo]?.nome||l.tipo)+(l.revisao?" · "+l.revisao:"")+"  —  "+(l.data?fmtDate(l.data):"sem data"),M+3,y+3.5);
+      doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(95,105,113);
+      doc.text([m.modelo+" · "+m.vin,l.horimetro?"Horímetro "+l.horimetro+" h":null,l.tecnico?"Técnico: "+l.tecnico:null,sit(l)].filter(Boolean).join("  ·  "),M+3,y+8); y+=12;
+      const txt=[l.defeito?"Defeito / serviço: "+l.defeito:null,typeof l.pecas==="string"&&l.pecas?"Peças: "+l.pecas:null,l.obs?"Observações: "+l.obs:null,l.statusPortal==="recusado"&&l.retornoLovol?"Retorno LOVOL: "+l.retornoLovol:null].filter(Boolean);
+      doc.setTextColor(31,35,38);
+      for(const t of txt){ const ln=doc.splitTextToSize(t,W-2*M-3); if(y+ln.length*4>282){ doc.addPage(); y=16; } doc.text(ln,M+3,y); y+=ln.length*4+1; }
+      const slots=SLOTS[l.tipo]||[]; const nomeSlot=k=>(slots.find(x=>x[0]===k)||[k,k])[1];
+      const anex=Object.entries(l.anexos||{}).flatMap(([k,arr])=>(arr||[]).map(a=>({k,a})));
+      const fotos=anex.filter(x=>/^image\//.test(x.a.type||"")||/\.(jpe?g|png|heic|webp)$/i.test(x.a.nome||""));
+      const docs=anex.filter(x=>!fotos.includes(x));
+      if(fotos.length){ const cw=(W-2*M-8)/3, ch=cw*0.75; let col=0;
+        for(const f of fotos){ if(prog)prog(); const im=await fotoJpeg(f.a.url||("drv:"+(f.a.driveId||f.a.id)));
+          if(col===0&&y+ch+6>285){ doc.addPage(); y=16; }
+          const x=M+col*(cw+4);
+          doc.setFillColor(243,244,246); doc.rect(x,y,cw,ch,"F");
+          if(im){ const r=Math.min(cw/im.w,ch/im.h),w=im.w*r,h=im.h*r; try{ doc.addImage(im.d,"JPEG",x+(cw-w)/2,y+(ch-h)/2,w,h); }catch(e){} }
+          else { doc.setFontSize(7.5); doc.setTextColor(143,153,162); doc.text("foto indisponível offline",x+cw/2,y+ch/2,{align:"center"}); }
+          doc.setFontSize(7.5); doc.setTextColor(95,105,113); doc.text(doc.splitTextToSize(nomeSlot(f.k),cw)[0],x,y+ch+3.5); doc.setTextColor(31,35,38);
+          col++; if(col===3){ col=0; y+=ch+7; } }
+        if(col) y+=ch+7; }
+      if(docs.length){ doc.setFontSize(8); doc.setTextColor(95,105,113); const ln=doc.splitTextToSize("Documentos anexados: "+docs.map(x=>nomeSlot(x.k)+" ("+(x.a.nome||"arquivo")+")").join("; "),W-2*M-3); if(y+ln.length*4>285){ doc.addPage(); y=16; } doc.text(ln,M+3,y); y+=ln.length*4+2; doc.setTextColor(31,35,38); }
+      y+=4;
+    }
   }
   if(pv&&pv.length){
     if(y>235){ doc.addPage(); y=16; }
