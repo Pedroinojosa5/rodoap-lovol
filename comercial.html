@@ -1541,6 +1541,19 @@ async function mgSalvarPedido(ls){if(!EH_DIR||!db)return;
   ls.forEach((l,i)=>{const box=document.querySelector(`[data-mg="${i}"]`);if(!box)return;const {ch,f}=mgLer(box,l);if(!ch)return;
     it[ch]={...(it[ch]||{}),nac:mgNum(f.nac)||"",preco:f.preco,icmsV:f.icmsV,comis:f.comis,mc:f.mc,frete:+f.frete.toFixed(4),freteValor:f.freteValor,modelo:f.modelo,em:new Date().toISOString(),por:"diretoria"};n++});
   if(n){await db.doc("app/margens").set({...cur,itens:it});MGS=it}}
+const MESES_PT=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+function totalBrutoMes(){if(!NFS||!vendas||!units)return null;const mes=today.slice(0,7);let total=0,fat=0,n=0;const sem=[];
+  vendas.filter(v=>["faturada","entregue"].includes(v.etapa)&&String(v.dataFechamento||"").slice(0,7)===mes).forEach(v=>{
+    const u=units.find(x=>x.id===v.unitId);const pdx=(peds||[]).find(p=>p.id===v.pedidoId);const it=pdx?(pdx.itens||[]).find(i=>i.unitId===v.unitId):null;
+    const l={chassi:(it&&it.chassi)||(u&&u.chassi)||"",valor:+v.valor||(it&&+it.valor)||0,nome:(it&&(it.nome||it.codigo))||(u&&u.modelo)||""};
+    const {ch,f}=mgItemF(l);n++;
+    if(!ch||!mgNum(f.nac)){sem.push(((u&&u.modelo)||l.nome)+" "+(v.cliente||""));return}
+    const r=mgCalc(f);total+=r.total;fat+=r.preco});
+  return {mes:MESES_PT[+mes.slice(5,7)-1],n,total,fat,sem}}
+function totalBrutoHtml(){if(!EH_DIR)return "";const t=totalBrutoMes();if(!t)return `<section class="card" style="padding:12px 16px;margin-bottom:12px"><span class="muted">Calculando total bruto do mês…</span></section>`;
+  return `<section class="card" style="padding:12px 16px;margin-bottom:12px;display:flex;gap:24px;flex-wrap:wrap;align-items:center">
+    <div><div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.06em">Total bruto ${esc(t.mes)}</div><div style="font-family:var(--display);font-size:28px;font-weight:700;color:${t.total<0?"#c2452d":"#2e7d32"}">${t.total?brlv(t.total):"R$ 0"}</div></div>
+    <div class="muted" style="font-size:13px">Margem somada das máquinas faturadas em ${esc(t.mes)}: <b>${t.n-t.sem.length} de ${t.n}</b> com margem${t.fat?" · faturamento "+brlv(t.fat)+" · "+(t.total/t.fat*100).toFixed(1).replace(".",",")+"%":""}${t.sem.length?`<br><span style="color:#c2452d">Fora do total (sem NF de entrada): ${esc(t.sem.join("; "))}</span>`:""}</div></section>`}
 function margemCel(pd){if(!EH_DIR)return "";if(!NFS)return `<td class="num muted" style="font-size:12px">…</td>`;const m=margemPedido(pd);
   if(!m||!m.n)return `<td class="num muted" style="font-size:12px">${m&&m.falta.length?"falta "+esc(m.falta.join(", ")):"—"}</td>`;
   const ok=m.meta!=null?(m.pct*100>=m.meta):null,cor=m.total<0||ok===false?"#c2452d":ok?"#2e7d32":"inherit";
@@ -1644,10 +1657,11 @@ function vPedidos(){
   const etq=pd=>{const e=(vendas||[]).filter(v=>v.pedidoId===pd.id).map(v=>v.etapa);if(!e.length)return "\u2014";const k=["entregue","faturada","vendida"].find(x=>e.every(y=>y===x))||e[0];return ETAPA_L[k]||k};
   const list=[...peds].filter(pd=>!pdfl.q||[pd.num,pd.cliente&&pd.cliente.razao,pd.cliente&&pd.cliente.doc,pd.cliente&&pd.cliente.cidade,pd.vendedor,...(pd.itens||[]).map(i=>(i.nome||"")+" "+(i.codigo||"")+" "+(i.chassi||""))].join(" ").toLowerCase().includes(pdfl.q.toLowerCase())).sort((a,b)=>(+b.num||0)-(+a.num||0));
   return `<div class="toolbar" style="justify-content:space-between"><div><h2>Pedidos</h2><p class="sub" style="margin:0">${peds.length} pedido${peds.length===1?"":"s"} \u00b7 ${brlv(peds.reduce((a,pd)=>a+propTot(pd),0))}</p></div></div>
+  ${totalBrutoHtml()}
   <div class="toolbar"><input id="pdQ" type="search" placeholder="Buscar cliente, CPF/CNPJ, m\u00e1quina, chassi, n\u00ba\u2026" value="${esc(pdfl.q)}" aria-label="Buscar pedidos"></div>
   <section class="card"><div class="tbl"><table><thead><tr><th>N\u00ba</th><th>Data</th><th>Cliente</th><th>Equipamento</th><th class="num">Valor</th><th class="hide-sm">Proposta</th><th class="hide-sm">Vendedor</th><th>Venda</th>${EH_DIR?'<th class="num" title="Margem do grupo (Rodoap M\u00e1quinas + Rodom\u00e1quinas) pela NF de entrada e NF de venda do chassi">Margem</th>':""}</tr></thead><tbody>
   ${list.map(pd=>`<tr class="click" data-ped="${esc(pd.id)}"><td class="mono"><b>${esc(pnum(pd.num))}</b></td><td class="muted" style="font-size:13px">${esc(String(pd.emitido||"").slice(0,10))}</td><td><b>${esc(pd.cliente&&pd.cliente.razao)||"\u2014"}</b><div class="muted" style="font-size:12px">${esc(pd.cliente&&pd.cliente.cidade)}</div></td>
-    <td style="font-size:13px">${(pd.itens||[]).map(i=>`${esc(i.nome||i.codigo)}<div class="muted mono" style="font-size:12px">${esc(i.chassi||"")}${i.ano?" \u00b7 "+esc(i.ano):""}</div>`).join("")||"\u2014"}</td><td class="num">${brlv(propTot(pd))}</td><td class="hide-sm mono">${esc(pnum(pd.propNum))}</td><td class="hide-sm">${esc(pd.vendedor)||"\u2014"}</td><td>${esc(etq(pd))}</td>${margemCel(pd)}</tr>`).join("")||`<tr><td colspan="${EH_DIR?9:8}" class="empty">${peds.length?"Nenhum pedido com essa busca.":"Nenhum pedido ainda. Abra uma proposta aceita em Propostas e use Gerar pedido."}</td></tr>`}
+    <td style="font-size:13px">${(pd.itens||[]).map(i=>`${esc(i.nome||i.codigo)}<div class="muted mono" style="font-size:12px">${esc(i.chassi||"")}${i.ano?" \u00b7 "+esc(i.ano):""}</div>`).join("")||"\u2014"}</td><td class="num">${brlv(propTot(pd))}</td><td class="hide-sm mono">${pd.propNum?esc(pnum(pd.propNum)):"\u2014"}</td><td class="hide-sm">${esc(pd.vendedor)||"\u2014"}</td><td>${esc(etq(pd))}</td>${margemCel(pd)}</tr>`).join("")||`<tr><td colspan="${EH_DIR?9:8}" class="empty">${peds.length?"Nenhum pedido com essa busca.":"Nenhum pedido ainda. Abra uma proposta aceita em Propostas e use Gerar pedido."}</td></tr>`}
   </tbody></table></div></section>`;
 }
 function bindPeds(){
