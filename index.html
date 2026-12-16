@@ -445,7 +445,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-16g";
+const APP_VERSAO="2026-12-16h";
 /* ---------- endereço antigo: aviso de mudança ---------- */
 (function(){ if(location.hostname!=="pedroinojosa5.github.io") return;
   const NOVO="https://rodoapmaquinas.github.io/";
@@ -2107,7 +2107,7 @@ function viewMargem(main){
   const rot=m=>m.vin+" · "+String(m.modelo||"").toUpperCase()+" · "+(m.situacao==="estoque"||!m.cliente?"em estoque"+(m.loja?" ("+m.loja+")":""):m.cliente);
   const valorEntradaNF=m=>{ const d=(m.docs||[]).filter(x=>x.tipo==="NF entrada"&&+x.valor).sort((a,b)=>String(b.data).localeCompare(String(a.data)))[0]; return d?+d.valor:0; };
   const iniciar=v=>{ const m=maqDe(v)||{}; const s=MG.dados[v]; const f=Object.assign({},MG_PAD,s||{}); f.modelo=String(m.modelo||f.modelo||"").toUpperCase();
-    if(!s){ const ve=valorEntradaNF(m); if(ve) f.nac=ve; if(+m.valorVenda) f.preco=+m.valorVenda; f.icmsV=m.estado==="PE"?7:4; }
+    if(!s){ const ve=valorEntradaNF(m); if(ve) f.nac=ve; if(+m.valorVenda) f.preco=+m.valorVenda; f.icmsV=mgEx(f.modelo)?12:(m.estado==="PE"?7:4); /* ex-tarifário: entra e sai com 12% */ }
     MG.vin=v; MG.f=f; render(); };
   // escolha do chassi
   const lista=maquinas.filter(m=>!vendida(m)).sort((a,b)=>String(a.modelo).localeCompare(String(b.modelo))||String(a.vin).localeCompare(String(b.vin)));

@@ -1529,14 +1529,14 @@ function margemPedido(pd){if(!NFS)return null;let preco=0,total=0,falta=[],estim
     const f=Object.assign({},MG_PAD,sv||{},{modelo:String(mod).toUpperCase()});
     if(!(sv&&mgNum(sv.nac)))f.nac=nf.entrada.valor;
     if(nf&&nf.venda)f.preco=nf.venda.valor;else{f.preco=(+i.valor||0);estim=true}
-    if(!(sv&&sv.icmsV!=null&&sv.icmsV!==""))f.icmsV=(nf&&nf.estado==="PE")?7:4;
+    if(!(sv&&sv.icmsV!=null&&sv.icmsV!==""))f.icmsV=mgEx(f.modelo)?12:(nf&&nf.estado==="PE")?7:4;
     const r=mgCalc(f);preco+=r.preco*(nf&&nf.venda?1:q);total+=r.total*(nf&&nf.venda?1:q);n0++}
   return {n:n0,preco,total,pct:preco?total/preco:0,falta,estim,meta}}
 function mgItemF(l){const ch=String(l.chassi||"").toUpperCase().trim(),nf=ch&&NFS?NFS[ch]:null,sv=ch&&MGS?MGS[ch]:null;
   const f=Object.assign({},MG_PAD,sv||{},{modelo:String((nf&&nf.modelo)||l.nome||l.codigo||"").toUpperCase()});
   if(!(sv&&mgNum(sv.nac))&&nf&&nf.entrada)f.nac=nf.entrada.valor;
   f.preco=nf&&nf.venda?nf.venda.valor:(+l.valor||mgNum(f.preco));
-  if(!(sv&&sv.icmsV!==""&&sv.icmsV!=null))f.icmsV=(nf&&nf.estado==="PE")?7:4;
+  if(!(sv&&sv.icmsV!==""&&sv.icmsV!=null))f.icmsV=mgEx(f.modelo)?12:(nf&&nf.estado==="PE")?7:4; // ex-tarifário: entra e sai com 12%
   if(sv&&sv.freteValor!=null)f.freteValor=sv.freteValor;else f.freteValor=Math.round(f.preco*mgNum(f.frete)/100);
   return {ch,nf,f}}
 function mgBloco(l,i){if(!EH_DIR)return "";const {f}=mgItemF(l);const v=x=>String(x==null?"":x).replace(".",",");
