@@ -277,11 +277,13 @@ function vNova(){
   <div class="card"><h3>3. Foto no local *</h3><p class="sub">Tire a foto na hora (obra, máquina, fachada). Até 4 fotos.</p>
    <div class="fotos">${r.fotos.map((f,i)=>`<img src="${f.mini}" data-fi="${i}" alt="foto ${i+1}">`).join("")}${r.fotos.length<4?`<label class="add">＋<input type="file" accept="image/*" capture="environment" id="ffoto" style="display:none"></label>`:""}</div></div>
   <div class="card"><h3>4. Como foi</h3>
-   <label>Resumo da conversa *</label><textarea id="vRes" placeholder="O que foi conversado, necessidade do cliente, concorrência…">${esc(r.resumo)}</textarea>
+   <label>Resumo da conversa *</label><textarea id="vRes" placeholder="Pode falar em vez de digitar: toque no 🎤 do teclado.">${esc(r.resumo)}</textarea>
    <label>Interesse (modelos)</label><div class="chips">${MODELOS.map(m=>`<button type="button" class="chip" data-mod="${m}" aria-pressed="${r.modelos.includes(m)}">${m}</button>`).join("")}</div>
    <label>Temperatura</label><div class="chips">${[["quente","Quente"],["morno","Morno"],["frio","Frio"]].map(([k,l])=>`<button type="button" class="chip" data-temp="${k}" aria-pressed="${r.temperatura===k}">${l}</button>`).join("")}</div>
-   <label>Próximo passo *</label><input id="vProx" placeholder="Ex.: enviar proposta FL 936K; voltar com o financiamento" value="${esc(r.proximo)}">
-   <label>Data de retorno</label><input id="vRet" type="date" value="${esc(r.retorno)}"></div>
+   <label>Próximo passo *</label><div class="chips" style="margin-bottom:6px">${["Enviar proposta","Retornar","Ligar","Aguardar crédito","Sem interesse"].map(t=>`<button type="button" class="chip" data-prox="${t}" aria-pressed="${r.proximo===t}">${t}</button>`).join("")}</div>
+   <input id="vProx" placeholder="ou escreva" value="${esc(r.proximo)}">
+   <label>Retorno</label><div class="chips">${[[7,"1 semana"],[15,"15 dias"],[30,"30 dias"]].map(([d,t])=>{const v=new Date(Date.now()+d*864e5).toISOString().slice(0,10);return `<button type="button" class="chip" data-ret="${v}" aria-pressed="${r.retorno===v}">${t}</button>`}).join("")}</div>
+   <input id="vRet" type="date" value="${esc(r.retorno)}" style="margin-top:6px"></div>
   <div class="err" id="verr"></div>
   <button class="btn pri big" id="bSalvar">Concluir visita</button>
   <div style="height:8px"></div><button class="btn" id="bCancelar" style="width:100%">Cancelar</button>`;
@@ -522,6 +524,8 @@ function bind(){
   on("[data-mod]","click",e=>{lerCampos();const m=e.currentTarget.dataset.mod;rascunho.modelos=rascunho.modelos.includes(m)?rascunho.modelos.filter(x=>x!==m):[...rascunho.modelos,m];render()});
   on("[data-temp]","click",e=>{lerCampos();const t=e.currentTarget.dataset.temp;rascunho.temperatura=rascunho.temperatura===t?"":t;render()});
   on("#bSalvar","click",concluir);
+  on("[data-prox]","click",e=>{lerCampos();const t=e.currentTarget.dataset.prox;rascunho.proximo=rascunho.proximo===t?"":t;if(t==="Sem interesse"&&!rascunho.temperatura)rascunho.temperatura="frio";render()});
+  on("[data-ret]","click",e=>{lerCampos();const v=e.currentTarget.dataset.ret;rascunho.retorno=rascunho.retorno===v?"":v;render()});
   on("#bViagIni","click",()=>abrirViagemForm("inicio"));
   on("#bViagFim","click",()=>abrirViagemForm("fim"));
   on("#bVgGps","click",()=>{lerVg();vgRasc.gpsSt="wait";vgRasc.gpsMsg="Pegando sua localização…";render();gpsViag()});
