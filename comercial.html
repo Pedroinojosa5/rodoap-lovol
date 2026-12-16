@@ -1488,6 +1488,38 @@ function modDe(txt){const n=normM(txt);if(!n)return null;return ((pcfg&&pcfg.mod
 async function saveProps(next,msg){if(!db)return;return queue(async()=>{try{await db.doc("app/propostas").set({items:next});props=next;render();if(msg)toast(msg)}catch(e){toast(e&&e.code==="invalid_argument"?"Sem permiss\u00e3o para editar":"N\u00e3o foi poss\u00edvel salvar. Tente de novo.")}})}
 /* ---- aprovação dupla: diretoria (preço/condição) e financeiro (crédito) ---- */
 const EH_DIR=PERFIL==="diretoria", EH_FIN=PERFIL==="financeiro";
+/* ---- Margem do pedido (só diretoria): NF de entrada + NF de venda do chassi, mesmas contas do simulador de margem ---- */
+const MG_PAD={nac:"",pis:"",cofins:"",cmv:"",armaz:"",icmsT:4,divT:90,pago:20,preco:"",icmsV:7,pisV:0,cofinsV:0,irpj:2.2,csll:1.188,comis:1.5,mc:1,frete:1,banco:0,alvo:33};
+const MG_FIXO={divT:90,pago:20,pisV:0,cofinsV:0,irpj:2.2,csll:1.188};
+function mgNum(s){s=String(s==null?"":s).trim().replace(/[R$\s%]/g,"");if(!s)return 0;if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");return +s||0}
+const mgEx=mod=>/^FR(18|30|36|60)(?!\d)/.test(String(mod||"").toUpperCase().replace(/[\s-]/g,""));
+function mgMeta(mod){const x=String(mod||"").toUpperCase().replace(/[\s-]/g,""),fr=x.match(/^FR(\d+)/);if(/^FL/.test(x))return 35;if(/^FB/.test(x))return 15;if(/^FY|^FS/.test(x))return 20;if(fr)return +fr[1]<80?35:25;return null}
+function mgCalc(f){f=Object.assign({},f,MG_FIXO);if(f.modelo){f.icmsT=mgEx(f.modelo)?12:4;const mt=mgMeta(f.modelo);if(mt)f.alvo=mt}
+  const n=k=>mgNum(f[k]),p=k=>mgNum(f[k])/100,nac=n("nac"),custoAL=nac-n("pis")-n("cofins")+n("cmv")+n("armaz");
+  const nfT=p("divT")?nac/p("divT"):0,icmsDest=nfT*p("icmsT"),icmsPago=icmsDest*p("pago");
+  const pisT=nfT*0.519*0.02,cofT=nfT*0.519*0.096,irT=nfT*0.08*0.25,csT=nfT*0.12*0.09;
+  const lucro1=nfT-custoAL-icmsPago-pisT-cofT-irT-csT,custoPE=nfT-icmsDest,preco=n("preco");
+  const desp2=[p("icmsV"),p("pisV"),p("cofinsV"),p("irpj"),p("csll"),p("comis"),p("mc"),p("frete"),p("banco")].reduce((t,x)=>t+preco*x,0),lucro2=preco-custoPE-desp2;
+  return {preco,total:lucro1+lucro2,lucro1,lucro2,custoPE}}
+let NFS=null,MGS=null,nfsCarr=false;
+function nfsCarregar(){if(!EH_DIR||nfsCarr)return;nfsCarr=true;
+  Promise.all([window.__centralCall?window.__centralCall("nfsChassi").then(r=>r.itens||{}):Promise.resolve({}),db&&db.doc?db.doc("app/margens").get().then(x=>((x.data()||{}).itens)||{}).catch(()=>({})):Promise.resolve({})])
+    .then(([a,b])=>{NFS=a;MGS=b;if(view==="pedidos")render()}).catch(()=>{NFS={};MGS={};if(view==="pedidos")render()})}
+function margemPedido(pd){if(!NFS)return null;let preco=0,total=0,falta=[],estim=false,meta=null,n0=0;
+  for(const i of (pd.itens||[])){const ch=String(i.chassi||"").toUpperCase().trim();const q=+i.qtd||1;
+    const nf=ch?NFS[ch]:null,sv=ch&&MGS?MGS[ch]:null,mod=(nf&&nf.modelo)||i.nome||i.codigo||"";if(meta==null)meta=mgMeta(mod);
+    if(!ch){falta.push("chassi");continue}
+    if(!(sv&&mgNum(sv.nac))&&!(nf&&nf.entrada)){falta.push("NF entrada "+ch.slice(-6));continue}
+    const f=Object.assign({},MG_PAD,sv||{},{modelo:String(mod).toUpperCase()});
+    if(!(sv&&mgNum(sv.nac)))f.nac=nf.entrada.valor;
+    if(nf&&nf.venda)f.preco=nf.venda.valor;else{f.preco=(+i.valor||0);estim=true}
+    if(!(sv&&sv.icmsV!=null&&sv.icmsV!==""))f.icmsV=(nf&&nf.estado==="PE")?7:4;
+    const r=mgCalc(f);preco+=r.preco*(nf&&nf.venda?1:q);total+=r.total*(nf&&nf.venda?1:q);n0++}
+  return {n:n0,preco,total,pct:preco?total/preco:0,falta,estim,meta}}
+function margemCel(pd){if(!EH_DIR)return "";if(!NFS)return `<td class="num muted" style="font-size:12px">…</td>`;const m=margemPedido(pd);
+  if(!m||!m.n)return `<td class="num muted" style="font-size:12px">${m&&m.falta.length?"falta "+esc(m.falta.join(", ")):"—"}</td>`;
+  const ok=m.meta!=null?(m.pct*100>=m.meta):null,cor=m.total<0||ok===false?"#c2452d":ok?"#2e7d32":"inherit";
+  return `<td class="num" style="font-size:13px;white-space:nowrap"><b style="color:${cor}">${(m.pct*100).toFixed(1).replace(".",",")}%</b><div class="muted" style="font-size:12px">${brlv(m.total)}${m.estim?" · estimada (sem NF venda)":""}${m.falta.length?" · falta "+esc(m.falta.join(", ")):""}</div></td>`}
 const aprChave=p=>String(Math.round(propTot(p)*100))+"|"+String(p.pagamento||"").trim().toUpperCase();
 function aprEstado(p){
   if(!p||p.status!=="aceita")return "";
@@ -1583,13 +1615,14 @@ const pdfl={q:""};
 const temPed=p=>!!p.pedidoId&&(peds||[]).some(x=>x.id===p.pedidoId);
 function vPedidos(){
   if(!peds||!pcfg||!props)return `<div class="empty">Carregando pedidos\u2026</div>`;
+  if(EH_DIR)nfsCarregar();
   const etq=pd=>{const e=(vendas||[]).filter(v=>v.pedidoId===pd.id).map(v=>v.etapa);if(!e.length)return "\u2014";const k=["entregue","faturada","vendida"].find(x=>e.every(y=>y===x))||e[0];return ETAPA_L[k]||k};
   const list=[...peds].filter(pd=>!pdfl.q||[pd.num,pd.cliente&&pd.cliente.razao,pd.cliente&&pd.cliente.doc,pd.cliente&&pd.cliente.cidade,pd.vendedor,...(pd.itens||[]).map(i=>(i.nome||"")+" "+(i.codigo||"")+" "+(i.chassi||""))].join(" ").toLowerCase().includes(pdfl.q.toLowerCase())).sort((a,b)=>(+b.num||0)-(+a.num||0));
   return `<div class="toolbar" style="justify-content:space-between"><div><h2>Pedidos</h2><p class="sub" style="margin:0">${peds.length} pedido${peds.length===1?"":"s"} \u00b7 ${brlv(peds.reduce((a,pd)=>a+propTot(pd),0))}</p></div></div>
   <div class="toolbar"><input id="pdQ" type="search" placeholder="Buscar cliente, CPF/CNPJ, m\u00e1quina, chassi, n\u00ba\u2026" value="${esc(pdfl.q)}" aria-label="Buscar pedidos"></div>
-  <section class="card"><div class="tbl"><table><thead><tr><th>N\u00ba</th><th>Data</th><th>Cliente</th><th>Equipamento</th><th class="num">Valor</th><th class="hide-sm">Proposta</th><th class="hide-sm">Vendedor</th><th>Venda</th></tr></thead><tbody>
+  <section class="card"><div class="tbl"><table><thead><tr><th>N\u00ba</th><th>Data</th><th>Cliente</th><th>Equipamento</th><th class="num">Valor</th><th class="hide-sm">Proposta</th><th class="hide-sm">Vendedor</th><th>Venda</th>${EH_DIR?'<th class="num" title="Margem do grupo (Rodoap M\u00e1quinas + Rodom\u00e1quinas) pela NF de entrada e NF de venda do chassi">Margem</th>':""}</tr></thead><tbody>
   ${list.map(pd=>`<tr class="click" data-ped="${esc(pd.id)}"><td class="mono"><b>${esc(pnum(pd.num))}</b></td><td class="muted" style="font-size:13px">${esc(String(pd.emitido||"").slice(0,10))}</td><td><b>${esc(pd.cliente&&pd.cliente.razao)||"\u2014"}</b><div class="muted" style="font-size:12px">${esc(pd.cliente&&pd.cliente.cidade)}</div></td>
-    <td style="font-size:13px">${(pd.itens||[]).map(i=>`${esc(i.nome||i.codigo)}<div class="muted mono" style="font-size:12px">${esc(i.chassi||"")}${i.ano?" \u00b7 "+esc(i.ano):""}</div>`).join("")||"\u2014"}</td><td class="num">${brlv(propTot(pd))}</td><td class="hide-sm mono">${esc(pnum(pd.propNum))}</td><td class="hide-sm">${esc(pd.vendedor)||"\u2014"}</td><td>${esc(etq(pd))}</td></tr>`).join("")||`<tr><td colspan="8" class="empty">${peds.length?"Nenhum pedido com essa busca.":"Nenhum pedido ainda. Abra uma proposta aceita em Propostas e use Gerar pedido."}</td></tr>`}
+    <td style="font-size:13px">${(pd.itens||[]).map(i=>`${esc(i.nome||i.codigo)}<div class="muted mono" style="font-size:12px">${esc(i.chassi||"")}${i.ano?" \u00b7 "+esc(i.ano):""}</div>`).join("")||"\u2014"}</td><td class="num">${brlv(propTot(pd))}</td><td class="hide-sm mono">${esc(pnum(pd.propNum))}</td><td class="hide-sm">${esc(pd.vendedor)||"\u2014"}</td><td>${esc(etq(pd))}</td>${margemCel(pd)}</tr>`).join("")||`<tr><td colspan="${EH_DIR?9:8}" class="empty">${peds.length?"Nenhum pedido com essa busca.":"Nenhum pedido ainda. Abra uma proposta aceita em Propostas e use Gerar pedido."}</td></tr>`}
   </tbody></table></div></section>`;
 }
 function bindPeds(){
