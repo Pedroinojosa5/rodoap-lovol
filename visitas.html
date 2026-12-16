@@ -76,7 +76,9 @@ const MODELOS=["FL 936H","FL 936K","FL 955K","FL 960-E","FL 976K","FR 18","FR 30
 const SEGMENTOS=["Construtora","Locadora","Mineração / pedreira","Usina / agro","Prefeitura / órgão público","Transportadora","Concreteira","Outro"];
 const UFS=["BA","SE","AL","PE","PB","RN","Outro"];
 let S={token:null,quem:null,vend:[]};try{S=Object.assign(S,JSON.parse(localStorage.getItem("vis-sessao")||"{}"))}catch(e){}
-let D={visitas:[],carteira:[]};try{D=JSON.parse(localStorage.getItem("vis-cache")||"null")||D}catch(e){}
+let D={visitas:[],carteira:[],viagens:[],bases:{}};try{D=JSON.parse(localStorage.getItem("vis-cache")||"null")||D}catch(e){}
+let VIAG=null;try{VIAG=JSON.parse(localStorage.getItem("vis-viagem")||"null")}catch(e){}
+const salvarViag=()=>{try{VIAG?localStorage.setItem("vis-viagem",JSON.stringify(VIAG)):localStorage.removeItem("vis-viagem")}catch(e){}};
 let nav={v:"home"}, rascunho=null, filtro={vend:"",per:"semana",q:"",cq:"",cvend:""};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -93,7 +95,7 @@ function call(acao,req){
 }
 function salvarSessao(){try{localStorage.setItem("vis-sessao",JSON.stringify(S))}catch(e){}}
 function salvarCache(){try{localStorage.setItem("vis-cache",JSON.stringify(D))}catch(e){}}
-function sair(soLimpar){S={token:null,quem:null,vend:[]};salvarSessao();try{localStorage.removeItem("vis-cache")}catch(e){};D={visitas:[],carteira:[]};if(!soLimpar)telaLogin()}
+function sair(soLimpar){S={token:null,quem:null,vend:[]};salvarSessao();try{localStorage.removeItem("vis-cache")}catch(e){};D={visitas:[],carteira:[],viagens:[],bases:{}};try{localStorage.removeItem("vis-viagem")}catch(e){};if(!soLimpar)telaLogin()}
 window.__sairVis=()=>{if(confirm("Sair do módulo de visitas?"))sair()};
 
 /* ---------- fila offline (IndexedDB): visita fica guardada no celular até subir ---------- */
@@ -107,6 +109,11 @@ async function enviarFila(){
   try{const l=await IDB.all()||[];
     for(const it of l){
       try{
+        if(it.kind==="viagem"){
+          for(const k of ["inicio","fim"]){const pt=it.viagem[k];if(pt&&pt.foto&&!pt.foto.ref){const r=await call("foto",{b64:pt.foto.b64,type:"image/jpeg",nome:"odometro_"+k+"_"+it.viagem.id+".jpg"});pt.foto.ref=r.ref;delete pt.foto.b64;await IDB.put(it)}}
+          const r=await call("viagem",{viagem:it.viagem});await IDB.del(it.id);
+          D.viagens=D.viagens.filter(v=>v.id!==r.viagem.id).concat([r.viagem]);salvarCache();continue;
+        }
         for(const f of it.visita.fotos){ if(!f.ref){const r=await call("foto",{b64:f.b64,type:"image/jpeg",nome:"visita_"+it.id+"_"+(it.visita.fotos.indexOf(f)+1)+".jpg"});f.ref=r.ref;delete f.b64;await IDB.put(it)} }
         const r=await call("salvar",{visita:it.visita});
         await IDB.del(it.id);
@@ -120,7 +127,7 @@ async function enviarFila(){
 window.addEventListener("online",()=>enviarFila());
 
 async function puxar(){
-  try{const desde=new Date(Date.now()-400*864e5).toISOString();const r=await call("dados",{desde});D={visitas:r.visitas||[],carteira:r.carteira||[]};salvarCache();render()}catch(e){}
+  try{const desde=new Date(Date.now()-400*864e5).toISOString();const r=await call("dados",{desde});D={visitas:r.visitas||[],carteira:r.carteira||[],viagens:r.viagens||[],bases:r.bases||{}};if(!VIAG&&S.quem){const ab=D.viagens.filter(v=>v.usuario===S.quem.usuario&&!v.fim).sort((x,y)=>String(y.inicio.em).localeCompare(String(x.inicio.em)))[0];if(ab&&Date.now()-new Date(ab.inicio.em)<4*864e5){VIAG=ab;salvarViag()}}salvarCache();render()}catch(e){}
 }
 
 /* ---------- login ---------- */
@@ -145,6 +152,7 @@ function go(n){nav=n;window.scrollTo(0,0);render()}
 window.__go=go;
 function navBar(){
   const it=[["home","⌂","Início"],["carteira","☰","Carteira"],["nova","+","Visita"],["visitas","✓",VE_EQUIPE()?"Visitas":"Minhas"]];
+  if(VE_EQUIPE())it.push(["viagens","⛟","Viagens"]);
   if(EH_DIR())it.push(["importar","⇪","Importar"]);
   const n=$("#nav");n.style.display="flex";
   n.innerHTML=it.map(([k,i,l])=>`<button class="${k==="nova"?"plus":""} ${nav.v===k?"on":""}" data-k="${k}"><span class="i">${i}</span>${l}</button>`).join("");
@@ -153,16 +161,24 @@ function navBar(){
 function render(){
   if(!S.token)return telaLogin();
   if(nav.v==="nova")lerCampos();
+  if(nav.v==="viagemIni"||nav.v==="viagemFim")lerVg();
   navBar();
   const m=$("#main");
-  const html=nav.v==="nova"?vNova():nav.v==="carteira"?vCarteira():nav.v==="cliente"?vCliente(nav.id):nav.v==="visitas"?vVisitas():nav.v==="visita"?vVisita(nav.id):nav.v==="novoCliente"?vNovoCliente():nav.v==="importar"?vImportar():vHome();
+  const html=nav.v==="nova"?vNova():nav.v==="carteira"?vCarteira():nav.v==="cliente"?vCliente(nav.id):nav.v==="visitas"?vVisitas():nav.v==="visita"?vVisita(nav.id):nav.v==="novoCliente"?vNovoCliente():nav.v==="importar"?vImportar():nav.v==="viagemIni"?vViagemForm("inicio"):nav.v==="viagemFim"?vViagemForm("fim"):nav.v==="viagem"?vViagemDet(nav.id):nav.v==="viagens"?vViagens():nav.v==="bases"?vBases():vHome();
   m.innerHTML=html;bind();
 }
 const nomeVend=u=>{const x=(S.vend||[]).find(v=>v.usuario===u);return x?x.nome:(S.quem&&S.quem.usuario===u?S.quem.nome:u||"—")};
 const cliDe=id=>D.carteira.find(c=>c.id===id);
 function ultimaVisita(cid){return D.visitas.filter(v=>v.clienteId===cid).sort((a,b)=>String(b.checkin).localeCompare(String(a.checkin)))[0]}
 function inicioPer(p){const d=new Date();d.setHours(0,0,0,0);if(p==="hoje")return d;if(p==="semana"){const k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return d}if(p==="mes"){d.setDate(1);return d}if(p==="30d"){d.setDate(d.getDate()-30);return d}return new Date(0)}
-const META_DIA=4;
+const META_DIA=4, FATOR_ESTRADA=1.25;
+function gpsAgora(){return new Promise((ok,er)=>{if(!navigator.geolocation)return er(new Error("Este celular não informa a localização."));navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude,prec:p.coords.accuracy}),e=>er(new Error(e.code===1?"Localização bloqueada. Libere a localização para este site nas configurações do celular.":"Não consegui pegar o GPS. Tente num lugar aberto.")),{enableHighAccuracy:true,timeout:25000,maximumAge:0})})}
+function visDaViagem(vg){const fim=vg.fim?new Date(vg.fim.em):new Date(8.64e15);return D.visitas.filter(v=>v.viagemId===vg.id||(v.usuario===vg.usuario&&!v.viagemId&&new Date(v.checkin)>=new Date(vg.inicio.em)&&new Date(v.checkin)<=fim)).sort((a,b)=>String(a.checkin).localeCompare(String(b.checkin)))}
+function kmGps(vg){const pts=[vg.inicio.gps,...visDaViagem(vg).map(v=>v.gps)];if(vg.fim)pts.push(vg.fim.gps);let k=0;for(let i=1;i<pts.length;i++)k+=distKm(pts[i-1],pts[i]);return k*FATOR_ESTRADA}
+const kmOdo=vg=>vg.fim?Math.max(0,(+vg.fim.odo)-(+vg.inicio.odo)):null;
+function rotaUrl(vg){const pts=[vg.inicio.gps,...visDaViagem(vg).map(v=>v.gps)];if(vg.fim)pts.push(vg.fim.gps);const f=p=>p.lat.toFixed(5)+","+p.lng.toFixed(5);return "https://www.google.com/maps/dir/"+pts.map(f).join("/")}
+const km=n=>n==null?"—":Math.round(n).toLocaleString("pt-BR")+" km";
+const durH=(a,b)=>{const m=Math.round((new Date(b)-new Date(a))/6e4);return m<60?m+" min":Math.floor(m/60)+"h"+String(m%60).padStart(2,"0")};
 function diasUteis(ini,fim){let n=0;const d=new Date(ini);d.setHours(0,0,0,0);const f=new Date(fim);f.setHours(0,0,0,0);while(d<=f){const w=d.getDay();if(w>0&&w<6)n++;d.setDate(d.getDate()+1)}return n}
 function metaDe(per){const ini=per==="tudo"?null:inicioPer(per);if(!ini)return 0;return diasUteis(ini,new Date())*META_DIA}
 const corPct=p=>p>=100?"var(--ok)":p>=75?"var(--warn)":"var(--bad)";
@@ -181,7 +197,8 @@ function vHome(){
   const venc=retornos.filter(v=>v.retorno<=hojeS), prox=retornos.filter(v=>v.retorno>hojeS).slice(0,8);
   const ult=base.slice().sort((a,b)=>String(b.checkin).localeCompare(String(a.checkin))).slice(0,6);
   return `${filaN?`<div class="pend">${filaN} visita${filaN>1?"s":""} guardada${filaN>1?"s":""} no celular esperando internet. <a href="#" id="reenviar">Enviar agora</a></div>`:""}
-  <button class="btn pri big" id="bNova">+ Registrar visita</button>
+  ${cardViagem()}
+  <button class="btn ${VIAG?"pri":""} big" id="bNova">+ Registrar visita</button>
   <div style="height:12px"></div>
   ${(()=>{const u=S.quem.usuario,hj=contaVis(D.visitas,u,inicioPer("hoje")),sm=contaVis(D.visitas,u,inicioPer("semana")),ms=contaVis(D.visitas,u,inicioPer("mes")),dia=new Date().getDay(),util=dia>0&&dia<6;
     return `<div class="card"><h3>Minha meta · ${META_DIA} visitas por dia útil</h3>
@@ -283,10 +300,90 @@ async function concluir(){
   const falta=[];if(!r.gps)falta.push("localização (GPS)");if(!r.clienteId)falta.push("cliente");if(!r.fotos.length)falta.push("foto no local");if(!r.resumo.trim())falta.push("resumo");if(!r.proximo.trim())falta.push("próximo passo");
   if(falta.length){er.textContent="Falta: "+falta.join(", ")+".";return}
   const b=$("#bSalvar");b.disabled=true;b.textContent="Guardando…";
-  const it={id:r.id,visita:{id:r.id,clienteId:r.clienteId,checkin:r.checkin,checkout:new Date().toISOString(),gps:r.gps,fotos:r.fotos.map(f=>({b64:f.b64,mini:f.mini,em:f.em})),resumo:r.resumo.trim(),modelos:r.modelos,temperatura:r.temperatura,proximo:r.proximo.trim(),retorno:r.retorno,prospectNovo:!!r.clienteNovo}};
+  const it={id:r.id,visita:{id:r.id,clienteId:r.clienteId,checkin:r.checkin,checkout:new Date().toISOString(),gps:r.gps,fotos:r.fotos.map(f=>({b64:f.b64,mini:f.mini,em:f.em})),resumo:r.resumo.trim(),modelos:r.modelos,temperatura:r.temperatura,proximo:r.proximo.trim(),retorno:r.retorno,prospectNovo:!!r.clienteNovo,viagemId:VIAG?VIAG.id:""}};
   await IDB.put(it);rascunho=null;await contarFila();
   toast(navigator.onLine?"Enviando visita…":"Sem internet: a visita ficou guardada no celular e sobe sozinha quando voltar o sinal.",4000);
   go({v:"home"});enviarFila();
+}
+
+/* ---------- viagens / km ---------- */
+function cardViagem(){
+  const base=D.bases[S.quem.usuario];
+  const bTxt=base?"":`<div class="pend">Defina a sua <b>base</b> (casa ou filial de onde você sai). Toque no botão quando estiver lá. <button class="btn" id="bBase" style="margin-top:6px;width:100%">📍 Estou na minha base agora</button></div>`;
+  if(!VIAG)return bTxt+`<button class="btn dark big" id="bViagIni">🚗 Iniciar viagem</button><div style="height:10px"></div>`;
+  const vs=visDaViagem(VIAG);
+  return bTxt+`<div class="card" style="border-left:5px solid var(--ok)"><h3>🚗 Viagem em andamento</h3>
+   <p style="margin:4px 0">Saída ${dataBR(VIAG.inicio.em)} às ${horaBR(VIAG.inicio.em)} · odômetro ${Number(VIAG.inicio.odo).toLocaleString("pt-BR")} km${VIAG.destino?` · destino: <b>${esc(VIAG.destino)}</b>`:""}</p>
+   <p style="margin:4px 0"><b>${vs.length}</b> visita${vs.length===1?"":"s"} nesta viagem · ~${km(kmGps(VIAG))} pelo GPS até a última visita · ${durH(VIAG.inicio.em,new Date())} na estrada</p>
+   <button class="btn" id="bViagFim" style="width:100%;margin-top:6px">Encerrar viagem (chegada)</button></div>`;
+}
+let vgRasc=null;
+function vViagemForm(k){
+  const r=vgRasc;if(!r)return vHome();
+  const ini=k==="inicio";
+  return `<button class="back" data-go="home">‹ Voltar</button><h2>${ini?"Iniciar viagem":"Encerrar viagem"}</h2>
+  <div class="card"><h3>Localização</h3><div class="gps ${r.gpsSt}">${r.gpsSt==="ok"?`📍 Registrada às ${horaBR(r.em)} (precisão ~${Math.round(r.gps.prec)} m)`:esc(r.gpsMsg)}</div>${r.gpsSt==="err"?`<button class="btn" id="bVgGps" style="margin-top:8px">Tentar de novo</button>`:""}
+  ${(()=>{const b=D.bases[S.quem.usuario];return b&&r.gps?`<p class="sub" style="margin:6px 0 0">Você está a ${km(distKm(b,r.gps))} da sua base.</p>`:""})()}</div>
+  <div class="card"><h3>Odômetro do carro *</h3><input id="vgOdo" type="number" inputmode="numeric" placeholder="km no painel" value="${esc(r.odo)}">
+   ${!ini&&VIAG?`<p class="sub" style="margin:6px 0 0">Saída: ${Number(VIAG.inicio.odo).toLocaleString("pt-BR")} km</p>`:""}
+   <label>Foto do painel (odômetro) *</label><div class="fotos">${r.foto?`<img src="${r.foto.mini}" id="vgFotoX">`:`<label class="add">＋<input type="file" accept="image/*" capture="environment" id="vgFoto" style="display:none"></label>`}</div></div>
+  ${ini?`<div class="card"><label style="margin-top:0">Destino / roteiro do dia</label><input id="vgDest" placeholder="Ex.: Feira de Santana e Conceição do Jacuípe" value="${esc(r.destino||"")}"></div>`:""}
+  <div class="err" id="vgErr"></div><button class="btn pri big" id="bVgOk">${ini?"Sair agora":"Encerrar viagem"}</button>`;
+}
+function abrirViagemForm(k){vgRasc={k,em:new Date().toISOString(),gps:null,gpsSt:"wait",gpsMsg:"Pegando sua localização…",odo:"",foto:null,destino:""};go({v:k==="inicio"?"viagemIni":"viagemFim"});gpsViag()}
+function gpsViag(){gpsAgora().then(g=>{if(!vgRasc)return;vgRasc.gps=g;vgRasc.em=new Date().toISOString();vgRasc.gpsSt="ok";lerVg();render()}).catch(e=>{if(!vgRasc)return;vgRasc.gpsSt="err";vgRasc.gpsMsg=e.message;lerVg();render()})}
+function lerVg(){if(!vgRasc)return;if($("#vgOdo"))vgRasc.odo=$("#vgOdo").value;if($("#vgDest"))vgRasc.destino=$("#vgDest").value}
+async function confirmarViagem(){
+  lerVg();const r=vgRasc,er=$("#vgErr");const f=[];if(!r.gps)f.push("localização");if(!(+r.odo>0))f.push("odômetro");if(!r.foto)f.push("foto do painel");
+  if(f.length){er.textContent="Falta: "+f.join(", ")+".";return}
+  const pt={em:r.em,gps:r.gps,odo:+r.odo,foto:{b64:r.foto.b64,mini:r.foto.mini}};
+  if(r.k==="inicio"){VIAG={id:"g"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),usuario:S.quem.usuario,inicio:pt,destino:(r.destino||"").trim()};
+    await IDB.put({id:"q"+VIAG.id+"i",kind:"viagem",viagem:JSON.parse(JSON.stringify(VIAG))});salvarViag();toast("Boa viagem! Registre cada visita no caminho.",3500)}
+  else{if(+r.odo<+VIAG.inicio.odo){er.textContent="O odômetro da chegada está menor que o da saída ("+VIAG.inicio.odo+").";return}
+    const fim=Object.assign({},VIAG,{fim:pt});await IDB.put({id:"q"+VIAG.id+"f",kind:"viagem",viagem:JSON.parse(JSON.stringify(fim))});
+    const kmo=+r.odo-(+VIAG.inicio.odo),n=visDaViagem(VIAG).length;VIAG=null;salvarViag();toast(`Viagem encerrada: ${kmo} km · ${n} visita${n===1?"":"s"}.`,4000)}
+  vgRasc=null;await contarFila();go({v:"home"});enviarFila();
+}
+function resumoViagens(lista){const fech=lista.filter(v=>v.fim);const ko=fech.reduce((a,v)=>a+kmOdo(v),0),kg=fech.reduce((a,v)=>a+kmGps(v),0),nv=fech.reduce((a,v)=>a+visDaViagem(v).length,0);return{n:lista.length,f:fech.length,ko,kg,nv}}
+function vViagens(){
+  const ini=inicioPer(filtro.per);
+  let l=D.viagens.filter(v=>new Date(v.inicio.em)>=ini);if(filtro.vend)l=l.filter(v=>v.usuario===filtro.vend);
+  l.sort((a,b)=>String(b.inicio.em).localeCompare(String(a.inicio.em)));
+  const users=[...new Set(S.vend.map(v=>v.usuario).concat(D.viagens.map(v=>v.usuario)))];
+  const linhas=users.map(u=>{const lv=D.viagens.filter(v=>v.usuario===u&&new Date(v.inicio.em)>=ini);const r=resumoViagens(lv);
+    const vis=D.visitas.filter(v=>v.usuario===u&&new Date(v.checkin)>=ini);const b=D.bases[u];
+    const dm=b&&vis.length?vis.reduce((a,v)=>a+distKm(b,v.gps),0)/vis.length:null;
+    const fora=vis.filter(v=>!v.viagemId).length;
+    return{u,...r,vis:vis.length,dm,fora,b}}).sort((a,b)=>b.ko-a.ko);
+  return `<h2>Viagens e km rodados</h2>
+  <div class="chips" style="margin-bottom:8px">${[["hoje","Hoje"],["semana","Semana"],["mes","Mês"],["30d","30 dias"],["tudo","Tudo"]].map(([k,t])=>`<button class="chip" data-per="${k}" aria-pressed="${filtro.per===k}">${t}</button>`).join("")}</div>
+  <div class="card" style="overflow:auto"><h3>Por vendedor</h3><table><thead><tr><th>Vendedor</th><th class="n">Viagens</th><th class="n">Km odômetro</th><th class="n">Km GPS*</th><th class="n">Visitas</th><th class="n">Visitas/viagem</th><th class="n">Km/visita</th><th class="n">Dist. média da base</th></tr></thead>
+  <tbody>${linhas.map(x=>{const dif=x.kg>0&&x.ko>x.kg*1.4&&x.ko-x.kg>40;return `<tr data-fv="${x.u}" style="cursor:pointer"><td>${esc(nomeVend(x.u))}${x.b?"":` <span class="tag" style="background:var(--warn-soft);color:var(--warn)">sem base</span>`}</td><td class="n">${x.n}${x.n>x.f?` <span class="sub">(${x.n-x.f} aberta)</span>`:""}</td><td class="n" style="${dif?"color:var(--bad);font-weight:700":""}">${km(x.ko)}${dif?" ⚠️":""}</td><td class="n">${km(x.kg)}</td><td class="n">${x.vis}${x.fora?` <span class="sub">(${x.fora} fora de viagem)</span>`:""}</td><td class="n">${x.f?(x.nv/x.f).toFixed(1):"—"}</td><td class="n">${x.nv?km(x.ko/x.nv):"—"}</td><td class="n">${x.dm==null?"—":km(x.dm)}</td></tr>`}).join("")}</tbody></table>
+  <p class="sub" style="margin:8px 0 0">*Km GPS = linha reta entre saída, cada visita e chegada × ${FATOR_ESTRADA} (estimativa de estrada). ⚠️ = odômetro bem acima do trajeto das visitas: vale conferir.</p></div>
+  ${filtro.vend?`<p>Filtrando: <b>${esc(nomeVend(filtro.vend))}</b> · <a href="#" id="limpaV">ver todos</a></p>`:""}
+  <div class="card list">${l.map(v=>{const n=visDaViagem(v).length;return `<div class="it" data-vg="${v.id}"><div class="m"><b>${esc(v.vendedorNome||nomeVend(v.usuario))} · ${dataBR(v.inicio.em)}</b><div class="s">${esc(v.destino||"sem destino informado")} · ${n} visita${n===1?"":"s"}</div></div><span class="tag" style="${v.fim?"":"background:var(--ok-soft);color:var(--ok)"}">${v.fim?km(kmOdo(v)):"em andamento"}</span></div>`}).join("")||`<p class="sub">Nenhuma viagem no período.</p>`}</div>
+  ${EH_DIR()?`<button class="btn" data-go="bases" style="width:100%">Bases dos vendedores</button>`:""}`;
+}
+function vViagemDet(id){
+  const v=D.viagens.find(x=>x.id===id);if(!v)return `<p class="sub">Viagem não encontrada.</p>`;
+  const vs=visDaViagem(v),b=D.bases[v.usuario];
+  return `<button class="back" data-go="viagens">‹ Viagens</button><div class="card"><h2 style="margin-top:0">${esc(v.vendedorNome||nomeVend(v.usuario))}</h2>
+  <p class="sub">${esc(v.destino||"")}</p>
+  <table><tbody>
+  <tr><td>Saída</td><td>${dataBR(v.inicio.em)} ${horaBR(v.inicio.em)} · odômetro <b>${Number(v.inicio.odo).toLocaleString("pt-BR")}</b>${b?` · a ${km(distKm(b,v.inicio.gps))} da base`:""}</td></tr>
+  <tr><td>Chegada</td><td>${v.fim?`${dataBR(v.fim.em)} ${horaBR(v.fim.em)} · odômetro <b>${Number(v.fim.odo).toLocaleString("pt-BR")}</b>${b?` · a ${km(distKm(b,v.fim.gps))} da base`:""}`:"em andamento"}</td></tr>
+  <tr><td>Km rodados</td><td><b>${km(kmOdo(v))}</b> pelo odômetro · ~${km(kmGps(v))} pelo trajeto GPS</td></tr>
+  <tr><td>Tempo</td><td>${durH(v.inicio.em,v.fim?v.fim.em:new Date())}</td></tr>
+  <tr><td>Visitas</td><td><b>${vs.length}</b>${vs.length&&v.fim?` · ${km(kmOdo(v)/vs.length)} por visita`:""}</td></tr>
+  </tbody></table>
+  <div class="fotos" style="margin-top:10px">${[v.inicio.foto,v.fim&&v.fim.foto].filter(Boolean).map(f=>`<img src="${f.mini}" data-ref="${esc(f.ref)}" title="odômetro">`).join("")}</div>
+  <p><a href="${rotaUrl(v)}" target="_blank">🗺️ Ver o trajeto no mapa (saída → visitas → chegada)</a></p></div>
+  <h3>Visitas da viagem</h3><div class="card list">${vs.map(x=>itVisita(x)).join("")||`<p class="sub">Nenhuma visita registrada nesta viagem.</p>`}</div>`;
+}
+function vBases(){
+  if(!EH_DIR())return "";
+  return `<button class="back" data-go="viagens">‹ Viagens</button><h2>Bases dos vendedores</h2><p class="sub">A base é marcada pelo próprio vendedor, no celular, quando está em casa ou na filial de onde sai. Depois de marcada, só a diretoria pode apagar para ele marcar de novo.</p>
+  <div class="card list">${S.vend.map(v=>{const b=D.bases[v.usuario];return `<div class="it" style="cursor:default"><div class="m"><b>${esc(v.nome)}</b><div class="s">${b?`marcada em ${dataBR(b.em)} · <a href="https://maps.google.com/?q=${b.lat},${b.lng}" target="_blank">ver no mapa</a>`:"ainda não marcou"}</div></div>${b?`<button class="btn" data-limpabase="${v.usuario}">Apagar</button>`:""}</div>`}).join("")}</div>`;
 }
 
 /* ---------- status / sumário / metas da equipe ---------- */
@@ -345,7 +442,8 @@ function vVisita(id){
   const dur=v.checkout?Math.round((new Date(v.checkout)-new Date(v.checkin))/6e4):null;
   return `<button class="back" data-go="visitas">‹ Visitas</button><div class="card vis"><div class="h"><h2 style="margin:0">${esc(v.clienteNome)}</h2>${tempTag(v.temperatura)}</div>
   <p class="sub">${esc(v.vendedorNome||nomeVend(v.usuario))} · ${dataBR(v.checkin)} · check-in ${horaBR(v.checkin)}${dur!=null&&dur>0?` · ${dur} min no registro`:""}</p>
-  <p>📍 <a href="https://maps.google.com/?q=${v.gps.lat},${v.gps.lng}" target="_blank">Ver local no mapa</a> <span class="sub">(precisão ~${v.gps.prec} m)</span></p>
+  <p>📍 <a href="https://maps.google.com/?q=${v.gps.lat},${v.gps.lng}" target="_blank">Ver local no mapa</a> <span class="sub">(precisão ~${v.gps.prec} m)${D.bases[v.usuario]?` · a ${km(distKm(D.bases[v.usuario],v.gps))} da base do vendedor`:""}</span></p>
+  ${(()=>{const vg=D.viagens.find(x=>x.id===v.viagemId);return vg?`<p><a href="#" data-vg="${vg.id}">Ver a viagem desta visita</a></p>`:(v.viagemId?"":`<p class="sub">Visita registrada fora de viagem.</p>`)})()}
   <div class="fotos">${(v.fotos||[]).map((f,i)=>`<img src="${f.mini}" data-ref="${esc(f.ref)}" alt="foto ${i+1}">`).join("")}</div>
   <p><b>Resumo</b><br>${esc(v.resumo).replace(/\n/g,"<br>")}</p>
   ${(v.modelos||[]).length?`<p><b>Interesse</b><br>${v.modelos.map(esc).join(", ")}</p>`:""}
@@ -424,6 +522,17 @@ function bind(){
   on("[data-mod]","click",e=>{lerCampos();const m=e.currentTarget.dataset.mod;rascunho.modelos=rascunho.modelos.includes(m)?rascunho.modelos.filter(x=>x!==m):[...rascunho.modelos,m];render()});
   on("[data-temp]","click",e=>{lerCampos();const t=e.currentTarget.dataset.temp;rascunho.temperatura=rascunho.temperatura===t?"":t;render()});
   on("#bSalvar","click",concluir);
+  on("#bViagIni","click",()=>abrirViagemForm("inicio"));
+  on("#bViagFim","click",()=>abrirViagemForm("fim"));
+  on("#bVgGps","click",()=>{lerVg();vgRasc.gpsSt="wait";vgRasc.gpsMsg="Pegando sua localização…";render();gpsViag()});
+  on("#vgFoto","change",async e=>{const f=e.target.files[0];if(!f)return;lerVg();if(Date.now()-(f.lastModified||Date.now())>6*3600e3){toast("Tire a foto do painel agora.",4000);return}try{const big=await comprimir(f,1400,.72),mini=await comprimir(f,150,.55);vgRasc.foto={b64:big.split(",")[1],mini};render()}catch(_){toast("Não consegui ler a foto.")}});
+  on("#vgFotoX","click",()=>{lerVg();vgRasc.foto=null;render()});
+  on("#bVgOk","click",confirmarViagem);
+  on("[data-vg]","click",e=>{e.preventDefault();go({v:"viagem",id:e.currentTarget.dataset.vg})});
+  on("#limpaV","click",e=>{e.preventDefault();filtro.vend="";render()});
+  on("#bBase","click",async e=>{const b=e.currentTarget;b.disabled=true;b.textContent="Pegando localização…";try{const g=await gpsAgora();if(g.prec>200){toast("GPS impreciso ("+Math.round(g.prec)+" m). Tente de novo num lugar aberto.",4000);b.disabled=false;b.textContent="📍 Estou na minha base agora";return}
+    if(!confirm("Marcar este local como sua base? Depois só a diretoria muda."))throw new Error("x");const r=await call("base",{gps:g});D.bases=Object.assign(D.bases,r.bases);salvarCache();toast("Base marcada ✓");render()}catch(err){if(err&&err.msg)toast(err.msg,4000);else if(err&&err.message&&err.message!=="x")toast(err.message,4000);b.disabled=false;b.textContent="📍 Estou na minha base agora"}});
+  on("[data-limpabase]","click",async e=>{const u=e.currentTarget.dataset.limpabase;if(!confirm("Apagar a base de "+nomeVend(u)+"? Ele vai precisar marcar de novo."))return;try{const r=await call("base",{usuario:u,limpar:true});D.bases=r.bases;salvarCache();render()}catch(err){toast((err&&err.msg)||"Não foi possível.")}});
   on("#bCancelar","click",()=>{if(confirm("Descartar esta visita?")){rascunho=null;go({v:"home"})}});
   on("[data-ref]","click",async e=>{const ref=e.currentTarget.dataset.ref,mini=e.currentTarget.src;const ov=document.createElement("div");ov.className="ov";ov.innerHTML=`<img src="${mini}">`;ov.onclick=()=>ov.remove();document.body.appendChild(ov);
     try{const r=await call("arquivo",{ref});ov.querySelector("img").src="data:"+r.type+";base64,"+r.b64}catch(_){}});
@@ -436,7 +545,7 @@ function bind(){
 }
 window.addEventListener("beforeunload",e=>{if(rascunho&&(rascunho.fotos.length||rascunho.resumo)){e.preventDefault();e.returnValue=""}});
 if(S.token&&S.quem)iniciar();else telaLogin();
-setInterval(()=>{if(S.token&&document.visibilityState==="visible"&&nav.v!=="nova"&&nav.v!=="importar"&&nav.v!=="novoCliente")puxar()},60000);
+setInterval(()=>{if(S.token&&document.visibilityState==="visible"&&nav.v!=="nova"&&nav.v!=="importar"&&nav.v!=="novoCliente"&&nav.v!=="viagemIni"&&nav.v!=="viagemFim")puxar()},60000);
 })();
 </script>
 </body>
