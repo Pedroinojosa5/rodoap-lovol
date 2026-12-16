@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Visitas · Central Rodoap Máquinas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f4f5;--surface:#fff;--ink:#1f2326;--muted:#66707a;--line:#dde1e5;--brand:#ffc102;--brand-soft:#fff4cc;--gray:#8f99a2;--navy:#245078;
+--ok:#1f7a3d;--ok-soft:#e1f2e6;--warn:#b35c00;--warn-soft:#ffecd6;--bad:#c4302b;--bad-soft:#fbe5e3;--info-soft:#e2ebf4;
+--display:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;--body:"IBM Plex Sans","Segoe UI",Roboto,Arial,sans-serif;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--body)}
+body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+.top{background:var(--gray);color:#fff;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;display:flex;align-items:center;gap:12px}
+.top img{height:34px}.top h1{font:700 22px var(--display);margin:0;flex:1}.top h1 span{color:var(--brand)}
+.top .who{font-size:12px;opacity:.95;text-align:right}.top .who a{color:#fff}
+.wrap{max-width:900px;margin:0 auto;padding:14px}
+h2{font:700 22px var(--display);margin:4px 0 10px}h3{font:700 17px var(--display);margin:0 0 8px}
+.sub{color:var(--muted);font-size:13px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.btn{font:600 15px var(--body);border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:10px 14px;cursor:pointer}
+.btn.pri{background:var(--brand);border-color:var(--brand)}.btn.dark{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.big{width:100%;padding:16px;font-size:18px;font-family:var(--display);font-weight:700}
+.btn:disabled{opacity:.5}
+label{display:block;font-weight:600;font-size:13px;margin:10px 0 4px}
+input,select,textarea{width:100%;font:16px var(--body);padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+textarea{min-height:86px;resize:vertical}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:500 14px var(--body);border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.t-quente{background:var(--bad-soft);color:var(--bad)}.t-morno{background:var(--warn-soft);color:var(--warn)}.t-frio{background:var(--info-soft);color:var(--navy)}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 8px;background:var(--bg)}
+.list .it{display:flex;gap:10px;align-items:center;padding:12px 4px;border-top:1px solid var(--line);cursor:pointer}
+.list .it:first-child{border-top:0}.list .it .m{flex:1;min-width:0}.list .it b{display:block}
+.list .it .s{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px}
+.kpi{background:#fff;border:1px solid var(--line);border-left:5px solid var(--brand);border-radius:8px;padding:10px}
+.kpi .n{font:700 26px var(--display);display:block}.kpi .l{font-size:12px;color:var(--muted)}
+.gps{display:flex;gap:10px;align-items:center;padding:10px;border-radius:8px;font-size:14px}
+.gps.ok{background:var(--ok-soft);color:var(--ok)}.gps.wait{background:var(--warn-soft);color:var(--warn)}.gps.err{background:var(--bad-soft);color:var(--bad)}
+.fotos{display:flex;gap:8px;flex-wrap:wrap}.fotos img{width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:pointer}
+.fotos .add{width:84px;height:84px;border:2px dashed var(--gray);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:30px;color:var(--gray);cursor:pointer;background:#fff}
+.nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));z-index:10}
+.nav button{flex:1;border:0;background:none;font:600 12px var(--body);color:var(--muted);padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+.nav button .i{font-size:20px;line-height:1}.nav button.on{color:var(--ink)}
+.nav button.plus .i{background:var(--brand);color:var(--ink);width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;margin-top:-18px;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;z-index:50;font-size:14px;max-width:90vw}
+.pend{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:10px;margin-bottom:12px;font-size:14px}
+.err{color:var(--bad);font-size:14px;min-height:18px}
+.login{max-width:380px;margin:40px auto}
+.vis .h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.vis p{margin:6px 0}
+.muted{color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--muted)}
+td.n,th.n{text-align:right}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:60;display:flex;align-items:center;justify-content:center}.ov img{max-width:96vw;max-height:90vh}
+.back{background:none;border:0;font:600 14px var(--body);color:var(--navy);padding:0;margin-bottom:8px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="top"><img src="logo-rodoap.png" alt="Rodoap"><h1>Visitas <span>comerciais</span></h1><div class="who" id="who"></div></div>
+<main class="wrap" id="main"><div class="sub">Carregando…</div></main>
+<nav class="nav" id="nav" style="display:none"></nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script>
+(function(){
+const API="https://script.google.com/macros/s/AKfycbz3ktEccWbjrRLM5iPisHLtZz9M8PxG_iJOH7a6voGyBIg-X59NK8YjnDeoZONZRBY/exec";
+const MODELOS=["FL 936H","FL 936K","FL 955K","FL 960-E","FL 976K","FR 18","FR 30","FR 36F","FR 60F","FR 130F","FR 215F","FR 225F","FB 878M","FY 12S","Carreta Randon","Outro"];
+const SEGMENTOS=["Construtora","Locadora","Mineração / pedreira","Usina / agro","Prefeitura / órgão público","Transportadora","Concreteira","Outro"];
+const UFS=["BA","SE","AL","PE","PB","RN","Outro"];
+let S={token:null,quem:null,vend:[]};try{S=Object.assign(S,JSON.parse(localStorage.getItem("vis-sessao")||"{}"))}catch(e){}
+let D={visitas:[],carteira:[]};try{D=JSON.parse(localStorage.getItem("vis-cache")||"null")||D}catch(e){}
+let nav={v:"home"}, rascunho=null, filtro={vend:"",per:"semana",q:"",cq:"",cvend:""};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().trim();
+const dataBR=s=>{if(!s)return"—";if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s.split("-").reverse().join("/");const d=new Date(s);return isNaN(d)?String(s).split("-").reverse().join("/"):d.toLocaleDateString("pt-BR")};
+const horaBR=s=>{const d=new Date(s);return isNaN(d)?"":d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})};
+const diasDesde=s=>s?Math.floor((Date.now()-new Date(s).getTime())/864e5):null;
+function toast(t,ms){const e=document.createElement("div");e.className="toast";e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),ms||2600)}
+const EH_DIR=()=>!!(S.quem&&S.quem.dir), EH_GER=()=>!!(S.quem&&S.quem.ger), VE_EQUIPE=()=>EH_DIR()||EH_GER();
+
+function call(acao,req){
+  return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({acao:"central:vis:"+acao,token:S.token},req||{})),redirect:"follow"})
+    .then(r=>r.json()).then(r=>{if(r&&r.ok===false){if(r.erro==="sessao"){sair(true);telaLogin(r.msg)}throw r}return r});
+}
+function salvarSessao(){try{localStorage.setItem("vis-sessao",JSON.stringify(S))}catch(e){}}
+function salvarCache(){try{localStorage.setItem("vis-cache",JSON.stringify(D))}catch(e){}}
+function sair(soLimpar){S={token:null,quem:null,vend:[]};salvarSessao();try{localStorage.removeItem("vis-cache")}catch(e){};D={visitas:[],carteira:[]};if(!soLimpar)telaLogin()}
+window.__sairVis=()=>{if(confirm("Sair do módulo de visitas?"))sair()};
+
+/* ---------- fila offline (IndexedDB): visita fica guardada no celular até subir ---------- */
+const IDB=(()=>{let p=null;const db=()=>p||(p=new Promise((ok,er)=>{const r=indexedDB.open("rodoap-visitas",1);r.onupgradeneeded=()=>r.result.createObjectStore("fila",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>er(r.error)}));
+  const tx=(m,f)=>db().then(d=>new Promise((ok,er)=>{const t=d.transaction("fila",m);const s=t.objectStore("fila");const r=f(s);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>er(t.error)}));
+  return{put:o=>tx("readwrite",s=>s.put(o)),del:id=>tx("readwrite",s=>s.delete(id)),all:()=>tx("readonly",s=>s.getAll())}})();
+let filaN=0, enviando=false;
+async function contarFila(){try{filaN=((await IDB.all())||[]).length}catch(e){filaN=0}}
+async function enviarFila(){
+  if(enviando||!S.token)return;enviando=true;
+  try{const l=await IDB.all()||[];
+    for(const it of l){
+      try{
+        for(const f of it.visita.fotos){ if(!f.ref){const r=await call("foto",{b64:f.b64,type:"image/jpeg",nome:"visita_"+it.id+"_"+(it.visita.fotos.indexOf(f)+1)+".jpg"});f.ref=r.ref;delete f.b64;await IDB.put(it)} }
+        const r=await call("salvar",{visita:it.visita});
+        await IDB.del(it.id);
+        D.visitas=D.visitas.filter(v=>v.id!==r.visita.id).concat([r.visita]);salvarCache();
+        toast("Visita enviada ✓");
+      }catch(e){ if(e&&e.msg){toast(e.msg,5000);} break; }
+    }
+  }catch(e){}
+  enviando=false;await contarFila();render();
+}
+window.addEventListener("online",()=>enviarFila());
+
+async function puxar(){
+  try{const desde=new Date(Date.now()-400*864e5).toISOString();const r=await call("dados",{desde});D={visitas:r.visitas||[],carteira:r.carteira||[]};salvarCache();render()}catch(e){}
+}
+
+/* ---------- login ---------- */
+function telaLogin(msg){
+  $("#nav").style.display="none";$("#who").innerHTML="";
+  $("#main").innerHTML=`<div class="login card"><h2>Entrar</h2><p class="sub">Use o usuário e a senha que a diretoria passou para você.</p>
+  <form id="fl"><label>Usuário</label><input name="u" autocomplete="username" autocapitalize="none" required><label>Senha</label><input name="s" type="password" autocomplete="current-password" required>
+  <div class="err" id="lerr">${esc(msg||"")}</div><button class="btn pri big">Entrar</button></form></div>`;
+  $("#fl").onsubmit=ev=>{ev.preventDefault();const b=ev.target.querySelector("button");b.disabled=true;b.textContent="Entrando…";
+    call("login",{usuario:ev.target.u.value.trim(),senha:ev.target.s.value}).then(r=>{S.token=r.token;S.quem=r.quem;salvarSessao();iniciar()})
+    .catch(e=>{$("#lerr").textContent=(e&&e.msg)||"Não foi possível entrar. Confira a internet.";b.disabled=false;b.textContent="Entrar"})};
+}
+async function iniciar(){
+  $("#who").innerHTML=`${esc(S.quem.nome)}<br><a href="#" onclick="__sairVis();return false">Sair</a>`;
+  render();
+  try{const r=await call("eu");S.quem=r.quem;S.vend=r.vendedores||[];salvarSessao()}catch(e){if(e&&e.erro==="sessao")return}
+  await contarFila();puxar();enviarFila();
+}
+
+/* ---------- navegação ---------- */
+function go(n){nav=n;window.scrollTo(0,0);render()}
+window.__go=go;
+function navBar(){
+  const it=[["home","⌂","Início"],["carteira","☰","Carteira"],["nova","+","Visita"],["visitas","✓",VE_EQUIPE()?"Visitas":"Minhas"]];
+  if(EH_DIR())it.push(["importar","⇪","Importar"]);
+  const n=$("#nav");n.style.display="flex";
+  n.innerHTML=it.map(([k,i,l])=>`<button class="${k==="nova"?"plus":""} ${nav.v===k?"on":""}" data-k="${k}"><span class="i">${i}</span>${l}</button>`).join("");
+  n.querySelectorAll("button").forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(k==="nova"){if(rascunho)go({v:"nova"});else novaVisita()}else go({v:k})});
+}
+function render(){
+  if(!S.token)return telaLogin();
+  if(nav.v==="nova")lerCampos();
+  navBar();
+  const m=$("#main");
+  const html=nav.v==="nova"?vNova():nav.v==="carteira"?vCarteira():nav.v==="cliente"?vCliente(nav.id):nav.v==="visitas"?vVisitas():nav.v==="visita"?vVisita(nav.id):nav.v==="novoCliente"?vNovoCliente():nav.v==="importar"?vImportar():vHome();
+  m.innerHTML=html;bind();
+}
+const nomeVend=u=>{const x=(S.vend||[]).find(v=>v.usuario===u);return x?x.nome:(S.quem&&S.quem.usuario===u?S.quem.nome:u||"—")};
+const cliDe=id=>D.carteira.find(c=>c.id===id);
+function ultimaVisita(cid){return D.visitas.filter(v=>v.clienteId===cid).sort((a,b)=>String(b.checkin).localeCompare(String(a.checkin)))[0]}
+function inicioPer(p){const d=new Date();d.setHours(0,0,0,0);if(p==="hoje")return d;if(p==="semana"){const k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return d}if(p==="mes"){d.setDate(1);return d}if(p==="30d"){d.setDate(d.getDate()-30);return d}return new Date(0)}
+const tempTag=t=>t?`<span class="tag t-${t}">${{quente:"Quente",morno:"Morno",frio:"Frio"}[t]||t}</span>`:"";
+
+/* ---------- início ---------- */
+function vHome(){
+  const minhas=D.visitas.filter(v=>v.usuario===S.quem.usuario);
+  const sem=inicioPer("semana"),mes=inicioPer("mes");
+  const base=VE_EQUIPE()?D.visitas:minhas;
+  const nS=base.filter(v=>new Date(v.checkin)>=sem).length,nM=base.filter(v=>new Date(v.checkin)>=mes).length;
+  const retornos=D.visitas.filter(v=>v.usuario===S.quem.usuario&&v.retorno).filter(v=>{const u=ultimaVisita(v.clienteId);return u&&u.id===v.id}).sort((a,b)=>a.retorno.localeCompare(b.retorno));
+  const hojeS=new Date().toISOString().slice(0,10);
+  const venc=retornos.filter(v=>v.retorno<=hojeS), prox=retornos.filter(v=>v.retorno>hojeS).slice(0,8);
+  const ult=base.slice().sort((a,b)=>String(b.checkin).localeCompare(String(a.checkin))).slice(0,6);
+  return `${filaN?`<div class="pend">${filaN} visita${filaN>1?"s":""} guardada${filaN>1?"s":""} no celular esperando internet. <a href="#" id="reenviar">Enviar agora</a></div>`:""}
+  <button class="btn pri big" id="bNova">+ Registrar visita</button>
+  <div style="height:12px"></div>
+  <div class="kpis"><div class="kpi"><span class="n">${nS}</span><span class="l">visitas nesta semana${VE_EQUIPE()?" (equipe)":""}</span></div><div class="kpi"><span class="n">${nM}</span><span class="l">visitas no mês</span></div><div class="kpi"><span class="n">${D.carteira.length}</span><span class="l">clientes na ${VE_EQUIPE()?"carteira":"sua carteira"}</span></div></div>
+  ${venc.length?`<div class="card"><h3>Retornos vencidos</h3><div class="list">${venc.map(itRetorno).join("")}</div></div>`:""}
+  ${prox.length?`<div class="card"><h3>Próximos retornos</h3><div class="list">${prox.map(itRetorno).join("")}</div></div>`:""}
+  <div class="card"><h3>Últimas visitas</h3>${ult.length?`<div class="list">${ult.map(itVisita).join("")}</div>`:`<p class="sub">Nenhuma visita registrada ainda.</p>`}</div>`;
+}
+const itRetorno=v=>`<div class="it" data-cli="${v.clienteId}"><div class="m"><b>${esc(v.clienteNome)}</b><div class="s">${esc(v.proximo)}</div></div><span class="tag">${dataBR(v.retorno)}</span></div>`;
+const itVisita=v=>`<div class="it" data-vis="${v.id}">${v.fotos&&v.fotos[0]&&v.fotos[0].mini?`<img src="${v.fotos[0].mini}" style="width:48px;height:48px;object-fit:cover;border-radius:6px">`:""}<div class="m"><b>${esc(v.clienteNome)}</b><div class="s">${dataBR(v.checkin)} ${horaBR(v.checkin)}${VE_EQUIPE()?" · "+esc(v.vendedorNome||nomeVend(v.usuario)):""} · ${esc(v.resumo)}</div></div>${tempTag(v.temperatura)}</div>`;
+
+/* ---------- carteira ---------- */
+function vCarteira(){
+  let l=D.carteira.slice();
+  if(filtro.cvend)l=l.filter(c=>c.vendedor===filtro.cvend);
+  if(filtro.cq){const q=norm(filtro.cq);l=l.filter(c=>norm([c.nome,c.fantasia,c.doc,c.cidade,c.contato].join(" ")).includes(q))}
+  const ud={};D.visitas.forEach(v=>{if(!ud[v.clienteId]||v.checkin>ud[v.clienteId])ud[v.clienteId]=v.checkin});
+  l.sort((a,b)=>(ud[a.id]||"").localeCompare(ud[b.id]||"")||a.nome.localeCompare(b.nome));
+  const lim=l.slice(0,300);
+  return `<h2>Carteira</h2><p class="sub">${l.length} cliente${l.length===1?"":"s"} · quem está há mais tempo sem visita aparece primeiro</p>
+  <div class="row" style="margin-bottom:10px"><input id="cq" type="search" placeholder="Buscar nome, CNPJ, cidade…" value="${esc(filtro.cq)}">${VE_EQUIPE()?`<select id="cvend"><option value="">Todos os vendedores</option>${S.vend.map(v=>`<option value="${v.usuario}" ${filtro.cvend===v.usuario?"selected":""}>${esc(v.nome)}</option>`).join("")}<option value="" disabled>──</option></select>`:""}</div>
+  <button class="btn" id="bNovoCli" style="margin-bottom:10px">+ Cliente novo (prospect)</button>
+  <div class="card list">${lim.map(c=>{const d=diasDesde(ud[c.id]);return `<div class="it" data-cli="${c.id}"><div class="m"><b>${esc(c.nome)}</b><div class="s">${esc([c.cidade,c.uf].filter(Boolean).join("/"))}${VE_EQUIPE()?" · "+esc(nomeVend(c.vendedor)):""}${c.origem==="prospect"?" · prospect":""}</div></div><span class="tag" style="${d==null?"background:var(--bad-soft);color:var(--bad)":d>60?"background:var(--warn-soft);color:var(--warn)":""}">${d==null?"nunca visitado":d===0?"hoje":d+" dias"}</span></div>`}).join("")||`<p class="sub">Nenhum cliente${D.carteira.length?" com esse filtro":" na carteira ainda. A diretoria vai carregar a carteira; enquanto isso, cadastre prospects"}.</p>`}${l.length>300?`<p class="sub">Mostrando 300. Use a busca.</p>`:""}</div>`;
+}
+function vCliente(id){
+  const c=cliDe(id);if(!c)return `<p class="sub">Cliente não encontrado.</p>`;
+  const vs=D.visitas.filter(v=>v.clienteId===id).sort((a,b)=>String(b.checkin).localeCompare(String(a.checkin)));
+  return `<button class="back" data-go="carteira">‹ Carteira</button><div class="card"><h2 style="margin-top:0">${esc(c.nome)}</h2>
+  <p class="sub">${esc([c.fantasia,c.doc].filter(Boolean).join(" · "))}</p>
+  <p>${esc([c.cidade,c.uf].filter(Boolean).join("/"))||""}${c.segmento?" · "+esc(c.segmento):""}</p>
+  <p>${c.contato?esc(c.contato)+"<br>":""}${c.telefone?`<a href="tel:${esc(c.telefone.replace(/[^\d+]/g,""))}">${esc(c.telefone)}</a> · <a href="https://wa.me/55${esc(c.telefone.replace(/\D/g,"").replace(/^55/,""))}" target="_blank">WhatsApp</a><br>`:""}${c.email?esc(c.email):""}</p>
+  ${VE_EQUIPE()?`<p class="sub">Vendedor: <b>${esc(nomeVend(c.vendedor))}</b></p>`:""}
+  ${c.lat?`<p><a href="https://maps.google.com/?q=${c.lat},${c.lng}" target="_blank">Ver no mapa</a></p>`:""}
+  <button class="btn pri big" data-visitar="${c.id}">Visitar agora</button></div>
+  <h3>Histórico de visitas (${vs.length})</h3><div class="card list">${vs.map(itVisita).join("")||`<p class="sub">Nenhuma visita ainda.</p>`}</div>`;
+}
+function vNovoCliente(){
+  const ok=VE_EQUIPE();
+  return `<button class="back" data-go="${rascunho?"nova":"carteira"}">‹ Voltar</button><h2>Cliente novo</h2><p class="sub">Prospect que ainda não está na carteira. Ele fica na sua carteira.</p>
+  <form id="fcli" class="card"><label>Razão social / nome *</label><input name="nome" required><label>Nome fantasia</label><input name="fantasia">
+  <label>CNPJ / CPF</label><input name="doc" inputmode="numeric">
+  <div class="row"><div><label>Cidade *</label><input name="cidade" required></div><div style="max-width:110px"><label>UF *</label><select name="uf" required>${UFS.map(u=>`<option>${u}</option>`).join("")}</select></div></div>
+  <label>Segmento</label><select name="segmento"><option value="">—</option>${SEGMENTOS.map(s=>`<option>${s}</option>`).join("")}</select>
+  <label>Contato (nome) *</label><input name="contato" required><label>Telefone / WhatsApp *</label><input name="telefone" type="tel" required><label>E-mail</label><input name="email" type="email">
+  ${ok?`<label>Vendedor responsável</label><select name="vendedor">${S.vend.map(v=>`<option value="${v.usuario}">${esc(v.nome)}</option>`).join("")}</select>`:""}
+  <div class="err" id="cerr"></div><button class="btn pri big">Salvar cliente</button></form>`;
+}
+
+/* ---------- nova visita ---------- */
+function novaVisita(cid){
+  rascunho={id:"v"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),clienteId:cid||"",checkin:new Date().toISOString(),gps:null,gpsSt:"wait",gpsMsg:"Pegando sua localização…",fotos:[],resumo:"",modelos:[],temperatura:"",proximo:"",retorno:""};
+  go({v:"nova"});pegarGps();
+}
+function pegarGps(){
+  if(!rascunho)return;
+  if(!navigator.geolocation){rascunho.gpsSt="err";rascunho.gpsMsg="Este celular não informa a localização.";return render()}
+  rascunho.gpsSt="wait";rascunho.gpsMsg="Pegando sua localização…";
+  navigator.geolocation.getCurrentPosition(p=>{if(!rascunho)return;rascunho.gps={lat:p.coords.latitude,lng:p.coords.longitude,prec:p.coords.accuracy};rascunho.checkin=new Date().toISOString();rascunho.gpsSt="ok";if(nav.v==="nova")render()},
+    e=>{if(!rascunho)return;rascunho.gpsSt="err";rascunho.gpsMsg=e.code===1?"Localização bloqueada. Libere a localização para este site nas configurações do celular e toque em Tentar de novo.":"Não consegui pegar o GPS. Vá para um lugar aberto e toque em Tentar de novo.";if(nav.v==="nova")render()},
+    {enableHighAccuracy:true,timeout:25000,maximumAge:0});
+}
+function distKm(a,b){const R=6371,r=x=>x*Math.PI/180;const dl=r(b.lat-a.lat),dg=r(b.lng-a.lng);const h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function vNova(){
+  const r=rascunho;if(!r)return vHome();
+  const c=cliDe(r.clienteId)||(r.clienteNovo&&r.clienteNovo.id===r.clienteId?r.clienteNovo:null);
+  let dist="";if(c&&c.lat&&r.gps){const k=distKm(c,r.gps);dist=k>1.5?`<div class="gps wait">Você está a ${k.toFixed(1)} km do local das visitas anteriores deste cliente.</div>`:""}
+  return `<h2>Registrar visita</h2>
+  <div class="card"><h3>1. Check-in</h3>
+   <div class="gps ${r.gpsSt}">${r.gpsSt==="ok"?`📍 Localização registrada às ${horaBR(r.checkin)} (precisão ~${Math.round(r.gps.prec)} m)`:esc(r.gpsMsg)}</div>
+   ${r.gpsSt!=="ok"?`<button class="btn" id="bGps" style="margin-top:8px">Tentar de novo</button>`:""}${dist}</div>
+  <div class="card"><h3>2. Cliente</h3>${c?`<div class="list"><div class="it"><div class="m"><b>${esc(c.nome)}</b><div class="s">${esc([c.cidade,c.uf].filter(Boolean).join("/"))}</div></div><button class="btn" id="bTrocaCli">Trocar</button></div></div>`:
+   `<input id="bq" type="search" placeholder="Buscar na carteira…" autocomplete="off"><div class="list" id="bres"></div><button class="btn" id="bNovoCli2" style="margin-top:8px">+ Cliente novo (prospect)</button>`}</div>
+  <div class="card"><h3>3. Foto no local *</h3><p class="sub">Tire a foto na hora (obra, máquina, fachada). Até 4 fotos.</p>
+   <div class="fotos">${r.fotos.map((f,i)=>`<img src="${f.mini}" data-fi="${i}" alt="foto ${i+1}">`).join("")}${r.fotos.length<4?`<label class="add">＋<input type="file" accept="image/*" capture="environment" id="ffoto" style="display:none"></label>`:""}</div></div>
+  <div class="card"><h3>4. Como foi</h3>
+   <label>Resumo da conversa *</label><textarea id="vRes" placeholder="O que foi conversado, necessidade do cliente, concorrência…">${esc(r.resumo)}</textarea>
+   <label>Interesse (modelos)</label><div class="chips">${MODELOS.map(m=>`<button type="button" class="chip" data-mod="${m}" aria-pressed="${r.modelos.includes(m)}">${m}</button>`).join("")}</div>
+   <label>Temperatura</label><div class="chips">${[["quente","Quente"],["morno","Morno"],["frio","Frio"]].map(([k,l])=>`<button type="button" class="chip" data-temp="${k}" aria-pressed="${r.temperatura===k}">${l}</button>`).join("")}</div>
+   <label>Próximo passo *</label><input id="vProx" placeholder="Ex.: enviar proposta FL 936K; voltar com o financiamento" value="${esc(r.proximo)}">
+   <label>Data de retorno</label><input id="vRet" type="date" value="${esc(r.retorno)}"></div>
+  <div class="err" id="verr"></div>
+  <button class="btn pri big" id="bSalvar">Concluir visita</button>
+  <div style="height:8px"></div><button class="btn" id="bCancelar" style="width:100%">Cancelar</button>`;
+}
+function lerCampos(){if(!rascunho)return;const g=id=>{const e=$(id);return e?e.value:undefined};
+  if($("#vRes"))rascunho.resumo=g("#vRes");if($("#vProx"))rascunho.proximo=g("#vProx");if($("#vRet"))rascunho.retorno=g("#vRet")}
+function comprimir(file,max,q){return new Promise((ok,er)=>{const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",q))};im.onerror=()=>{URL.revokeObjectURL(u);er(new Error("imagem"))};im.src=u})}
+async function addFoto(file){
+  if(!file)return;lerCampos();
+  const idade=Date.now()-(file.lastModified||Date.now());
+  if(idade>6*3600e3){toast("Essa foto é antiga ("+dataBR(new Date(file.lastModified).toISOString())+"). Tire a foto agora, no local.",5000);return}
+  try{const big=await comprimir(file,1400,.72),mini=await comprimir(file,150,.55);rascunho.fotos.push({b64:big.split(",")[1],mini,em:new Date().toISOString()});render()}catch(e){toast("Não consegui ler a foto.")}
+}
+async function concluir(){
+  lerCampos();const r=rascunho,er=$("#verr");
+  const falta=[];if(!r.gps)falta.push("localização (GPS)");if(!r.clienteId)falta.push("cliente");if(!r.fotos.length)falta.push("foto no local");if(!r.resumo.trim())falta.push("resumo");if(!r.proximo.trim())falta.push("próximo passo");
+  if(falta.length){er.textContent="Falta: "+falta.join(", ")+".";return}
+  const b=$("#bSalvar");b.disabled=true;b.textContent="Guardando…";
+  const it={id:r.id,visita:{id:r.id,clienteId:r.clienteId,checkin:r.checkin,checkout:new Date().toISOString(),gps:r.gps,fotos:r.fotos.map(f=>({b64:f.b64,mini:f.mini,em:f.em})),resumo:r.resumo.trim(),modelos:r.modelos,temperatura:r.temperatura,proximo:r.proximo.trim(),retorno:r.retorno,prospectNovo:!!r.clienteNovo}};
+  await IDB.put(it);rascunho=null;await contarFila();
+  toast(navigator.onLine?"Enviando visita…":"Sem internet: a visita ficou guardada no celular e sobe sozinha quando voltar o sinal.",4000);
+  go({v:"home"});enviarFila();
+}
+
+/* ---------- visitas (lista) ---------- */
+function vVisitas(){
+  const ini=inicioPer(filtro.per);
+  let l=D.visitas.filter(v=>new Date(v.checkin)>=ini);
+  if(filtro.vend)l=l.filter(v=>v.usuario===filtro.vend);
+  if(filtro.q){const q=norm(filtro.q);l=l.filter(v=>norm([v.clienteNome,v.resumo,v.proximo,v.cidade].join(" ")).includes(q))}
+  l.sort((a,b)=>String(b.checkin).localeCompare(String(a.checkin)));
+  let resumo="";
+  if(VE_EQUIPE()){
+    const por={};S.vend.forEach(v=>por[v.usuario]={n:0,cli:new Set(),pro:0,q:0});
+    D.visitas.filter(v=>new Date(v.checkin)>=ini).forEach(v=>{const p=por[v.usuario]||(por[v.usuario]={n:0,cli:new Set(),pro:0,q:0});p.n++;p.cli.add(v.clienteId);if(v.prospectNovo)p.pro++;if(v.temperatura==="quente")p.q++});
+    resumo=`<div class="card" style="overflow:auto"><h3>Por vendedor</h3><table><thead><tr><th>Vendedor</th><th class="n">Visitas</th><th class="n">Clientes</th><th class="n">Prospects novos</th><th class="n">Quentes</th></tr></thead><tbody>${Object.keys(por).sort((a,b)=>por[b].n-por[a].n).map(u=>`<tr data-fv="${u}" style="cursor:pointer"><td>${esc(nomeVend(u))}</td><td class="n"><b>${por[u].n}</b></td><td class="n">${por[u].cli.size}</td><td class="n">${por[u].pro}</td><td class="n">${por[u].q}</td></tr>`).join("")}</tbody></table></div>`;
+  }
+  return `<h2>${VE_EQUIPE()?"Visitas da equipe":"Minhas visitas"}</h2>
+  <div class="chips" style="margin-bottom:8px">${[["hoje","Hoje"],["semana","Semana"],["mes","Mês"],["30d","30 dias"],["tudo","Tudo"]].map(([k,l])=>`<button class="chip" data-per="${k}" aria-pressed="${filtro.per===k}">${l}</button>`).join("")}</div>
+  <div class="row" style="margin-bottom:10px"><input id="vq" type="search" placeholder="Buscar cliente, assunto…" value="${esc(filtro.q)}">${VE_EQUIPE()?`<select id="vvend"><option value="">Todos</option>${S.vend.map(v=>`<option value="${v.usuario}" ${filtro.vend===v.usuario?"selected":""}>${esc(v.nome)}</option>`).join("")}</select>`:""}</div>
+  ${resumo}<div class="card list">${l.map(itVisita).join("")||`<p class="sub">Nenhuma visita nesse período.</p>`}</div>`;
+}
+function vVisita(id){
+  const v=D.visitas.find(x=>x.id===id);if(!v)return `<p class="sub">Visita não encontrada.</p>`;
+  const dur=v.checkout?Math.round((new Date(v.checkout)-new Date(v.checkin))/6e4):null;
+  return `<button class="back" data-go="visitas">‹ Visitas</button><div class="card vis"><div class="h"><h2 style="margin:0">${esc(v.clienteNome)}</h2>${tempTag(v.temperatura)}</div>
+  <p class="sub">${esc(v.vendedorNome||nomeVend(v.usuario))} · ${dataBR(v.checkin)} · check-in ${horaBR(v.checkin)}${dur!=null&&dur>0?` · ${dur} min no registro`:""}</p>
+  <p>📍 <a href="https://maps.google.com/?q=${v.gps.lat},${v.gps.lng}" target="_blank">Ver local no mapa</a> <span class="sub">(precisão ~${v.gps.prec} m)</span></p>
+  <div class="fotos">${(v.fotos||[]).map((f,i)=>`<img src="${f.mini}" data-ref="${esc(f.ref)}" alt="foto ${i+1}">`).join("")}</div>
+  <p><b>Resumo</b><br>${esc(v.resumo).replace(/\n/g,"<br>")}</p>
+  ${(v.modelos||[]).length?`<p><b>Interesse</b><br>${v.modelos.map(esc).join(", ")}</p>`:""}
+  <p><b>Próximo passo</b><br>${esc(v.proximo)}${v.retorno?` · retorno em <b>${dataBR(v.retorno)}</b>`:""}</p>
+  <button class="btn" data-cli="${v.clienteId}">Abrir cliente</button></div>`;
+}
+
+/* ---------- importar carteira (diretoria) ---------- */
+let imp=null;
+const CAMPOS=[["nome","Razão social / nome *",/raz|nome|client/i],["fantasia","Nome fantasia",/fantasia/i],["doc","CNPJ / CPF",/cnpj|cpf|doc/i],["cidade","Cidade",/cidade|munic/i],["uf","UF",/^uf$|estado/i],["contato","Contato",/contato|respons/i],["telefone","Telefone",/fone|tel|celular|whats/i],["email","E-mail",/mail/i],["segmento","Segmento",/segment|ramo|atividade/i],["vendedor","Vendedor",/vended|consultor|represent/i],["obs","Observação",/obs/i]];
+function vImportar(){
+  if(!EH_DIR())return `<p class="sub">Só a diretoria importa a carteira.</p>`;
+  if(!imp)return `<h2>Importar carteira</h2><p class="sub">Envie a planilha (Excel ou CSV) com os clientes. Uma linha por cliente. Clientes já cadastrados (mesmo CNPJ ou mesmo nome) são atualizados, não duplicados.</p>
+   <div class="card"><input type="file" id="fimp" accept=".xlsx,.xls,.csv"></div>`;
+  const cols=imp.cab;
+  const vendCol=imp.map.vendedor;const vals=vendCol!=null?[...new Set(imp.linhas.map(r=>String(r[vendCol]||"").trim()).filter(Boolean))]:[];
+  return `<h2>Importar carteira</h2><p class="sub">${esc(imp.nome)} · ${imp.linhas.length} linhas</p>
+  <div class="card"><h3>Colunas</h3>${CAMPOS.map(([k,l])=>`<label>${l}</label><select data-map="${k}"><option value="">— não importar —</option>${cols.map((c,i)=>`<option value="${i}" ${imp.map[k]===i?"selected":""}>${esc(c)}</option>`).join("")}</select>`).join("")}</div>
+  ${vals.length?`<div class="card"><h3>Vendedor de cada nome da planilha</h3>${vals.map(v=>`<label>${esc(v)}</label><select data-vmap="${esc(v)}"><option value="">— sem vendedor —</option>${S.vend.map(u=>`<option value="${u.usuario}" ${imp.vmap[v]===u.usuario?"selected":""}>${esc(u.nome)}</option>`).join("")}</select>`).join("")}</div>`:`<div class="pend">Sem coluna de vendedor: os clientes entram sem dono e só a diretoria vê. Dá para escolher o vendedor depois.</div>`}
+  <div class="card"><h3>Prévia</h3><div style="overflow:auto"><table><thead><tr>${CAMPOS.filter(([k])=>imp.map[k]!=null).map(([k,l])=>`<th>${l.replace(" *","")}</th>`).join("")}</tr></thead><tbody>${imp.linhas.slice(0,5).map(r=>`<tr>${CAMPOS.filter(([k])=>imp.map[k]!=null).map(([k])=>`<td>${esc(k==="vendedor"?nomeVend(imp.vmap[String(r[imp.map[k]]||"").trim()])||r[imp.map[k]]:r[imp.map[k]])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>
+  <div class="err" id="ierr"></div><button class="btn pri big" id="bImp">Importar ${imp.linhas.length} clientes</button><div style="height:8px"></div><button class="btn" id="bImpX" style="width:100%">Cancelar</button>`;
+}
+function lerPlanilha(file){
+  const fr=new FileReader();fr.onload=()=>{try{
+    const wb=XLSX.read(new Uint8Array(fr.result),{type:"array"});const ws=wb.Sheets[wb.SheetNames[0]];
+    const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",raw:false}).filter(r=>r.some(x=>String(x).trim()));
+    let h=0;for(let i=0;i<Math.min(10,rows.length);i++){if(rows[i].some(c=>/raz|nome|client|cnpj/i.test(String(c)))){h=i;break}}
+    const cab=rows[h].map(c=>String(c).trim()||"(sem título)"),linhas=rows.slice(h+1);
+    const map={};CAMPOS.forEach(([k,,re])=>{const i=cab.findIndex((c,j)=>re.test(c)&&!Object.values(map).includes(j));if(i>=0)map[k]=i});
+    imp={nome:file.name,cab,linhas,map,vmap:{}};autoVend();render();
+  }catch(e){toast("Não consegui ler a planilha.")}};fr.readAsArrayBuffer(file);
+}
+function autoVend(){if(!imp||imp.map.vendedor==null)return;[...new Set(imp.linhas.map(r=>String(r[imp.map.vendedor]||"").trim()).filter(Boolean))].forEach(v=>{if(imp.vmap[v])return;const n=norm(v);
+  const hit=S.vend.filter(u=>{const un=norm(u.nome);return un===n||un.startsWith(n)||n.startsWith(un)||norm(u.usuario)===n||norm(u.usuario).replace(/\./g," ")===n});
+  const p=n.split(/\s+/);const hit2=hit.length===1?hit:S.vend.filter(u=>{const w=norm(u.nome).split(/\s+/);return p.every(x=>w.includes(x))});if(hit2.length===1)imp.vmap[v]=hit2[0].usuario})}
+async function importar(){
+  const m=imp.map;if(m.nome==null){$("#ierr").textContent="Escolha a coluna do nome do cliente.";return}
+  const lista=imp.linhas.map(r=>{const o={};CAMPOS.forEach(([k])=>{if(m[k]!=null)o[k]=String(r[m[k]]??"").trim()});if(o.vendedor!=null)o.vendedor=imp.vmap[o.vendedor]||"";if(o.uf)o.uf=o.uf.toUpperCase().slice(0,2);return o}).filter(o=>o.nome);
+  const b=$("#bImp");b.disabled=true;let nv=0,at=0;
+  try{for(let i=0;i<lista.length;i+=150){b.textContent=`Importando… ${i}/${lista.length}`;const r=await call("importar",{clientes:lista.slice(i,i+150)});nv+=r.novos;at+=r.atualizados}
+    imp=null;toast(`Carteira importada: ${nv} novos, ${at} atualizados.`,5000);await puxar();go({v:"carteira"});
+  }catch(e){$("#ierr").textContent=(e&&e.msg)||"Falhou no meio. Pode importar de novo: quem já entrou é atualizado, não duplica.";b.disabled=false;b.textContent="Tentar de novo"}
+}
+
+/* ---------- eventos ---------- */
+function bind(){
+  const on=(s,ev,f)=>document.querySelectorAll(s).forEach(e=>e.addEventListener(ev,f));
+  on("#bNova","click",()=>novaVisita());
+  on("#reenviar","click",e=>{e.preventDefault();enviarFila()});
+  on("[data-cli]","click",e=>{e.stopPropagation();go({v:"cliente",id:e.currentTarget.dataset.cli})});
+  on("[data-vis]","click",e=>go({v:"visita",id:e.currentTarget.dataset.vis}));
+  on("[data-go]","click",e=>go({v:e.currentTarget.dataset.go}));
+  on("[data-visitar]","click",e=>novaVisita(e.currentTarget.dataset.visitar));
+  on("#cq","input",e=>{filtro.cq=e.target.value;const p=e.target.selectionStart;render();const n=$("#cq");n.focus();n.setSelectionRange(p,p)});
+  on("#cvend","change",e=>{filtro.cvend=e.target.value;render()});
+  on("#vq","input",e=>{filtro.q=e.target.value;const p=e.target.selectionStart;render();const n=$("#vq");n.focus();n.setSelectionRange(p,p)});
+  on("#vvend","change",e=>{filtro.vend=e.target.value;render()});
+  on("[data-per]","click",e=>{filtro.per=e.currentTarget.dataset.per;render()});
+  on("[data-fv]","click",e=>{filtro.vend=e.currentTarget.dataset.fv;render()});
+  on("#bNovoCli","click",()=>{rascunho=null;go({v:"novoCliente"})});
+  on("#bNovoCli2","click",()=>{lerCampos();go({v:"novoCliente"})});
+  on("#fcli","submit",async ev=>{ev.preventDefault();const f=ev.target,o={};["nome","fantasia","doc","cidade","uf","segmento","contato","telefone","email","vendedor"].forEach(k=>{if(f[k])o[k]=f[k].value.trim()});
+    if(rascunho&&rascunho.gps){o.lat=rascunho.gps.lat;o.lng=rascunho.gps.lng}
+    const b=f.querySelector("button");b.disabled=true;b.textContent="Salvando…";
+    try{const r=await call("cliente",{cliente:o});D.carteira.push(r.cliente);salvarCache();
+      if(rascunho){rascunho.clienteId=r.cliente.id;rascunho.clienteNovo=r.cliente;go({v:"nova"})}else go({v:"cliente",id:r.cliente.id});toast("Cliente salvo")}
+    catch(e){$("#cerr").textContent=(e&&e.msg)||"Sem internet para cadastrar o cliente agora. Tente de novo em instantes.";b.disabled=false;b.textContent="Salvar cliente"}});
+  // nova visita
+  on("#bGps","click",()=>{lerCampos();pegarGps();render()});
+  on("#bTrocaCli","click",()=>{lerCampos();rascunho.clienteId="";render()});
+  on("#bq","input",e=>{const q=norm(e.target.value);const r=q.length<2?[]:D.carteira.filter(c=>norm([c.nome,c.fantasia,c.doc,c.cidade].join(" ")).includes(q)).slice(0,12);
+    $("#bres").innerHTML=r.map(c=>`<div class="it" data-pick="${c.id}"><div class="m"><b>${esc(c.nome)}</b><div class="s">${esc([c.cidade,c.uf].filter(Boolean).join("/"))}</div></div></div>`).join("")||(q.length>=2?`<p class="sub">Não achei. Cadastre como cliente novo.</p>`:"");
+    document.querySelectorAll("[data-pick]").forEach(x=>x.onclick=()=>{lerCampos();rascunho.clienteId=x.dataset.pick;render()})});
+  on("#ffoto","change",e=>addFoto(e.target.files[0]));
+  on("[data-fi]","click",e=>{if(confirm("Tirar esta foto?")){lerCampos();rascunho.fotos.splice(+e.currentTarget.dataset.fi,1);render()}});
+  on("[data-mod]","click",e=>{lerCampos();const m=e.currentTarget.dataset.mod;rascunho.modelos=rascunho.modelos.includes(m)?rascunho.modelos.filter(x=>x!==m):[...rascunho.modelos,m];render()});
+  on("[data-temp]","click",e=>{lerCampos();const t=e.currentTarget.dataset.temp;rascunho.temperatura=rascunho.temperatura===t?"":t;render()});
+  on("#bSalvar","click",concluir);
+  on("#bCancelar","click",()=>{if(confirm("Descartar esta visita?")){rascunho=null;go({v:"home"})}});
+  on("[data-ref]","click",async e=>{const ref=e.currentTarget.dataset.ref,mini=e.currentTarget.src;const ov=document.createElement("div");ov.className="ov";ov.innerHTML=`<img src="${mini}">`;ov.onclick=()=>ov.remove();document.body.appendChild(ov);
+    try{const r=await call("arquivo",{ref});ov.querySelector("img").src="data:"+r.type+";base64,"+r.b64}catch(_){}});
+  // importar
+  on("#fimp","change",e=>{const f=e.target.files[0];if(!f)return;if(!window.XLSX){toast("Carregando leitor de planilha… tente de novo em 2 segundos.");return}lerPlanilha(f)});
+  on("[data-map]","change",e=>{const v=e.target.value;imp.map[e.target.dataset.map]=v===""?null:+v;if(e.target.dataset.map==="vendedor")autoVend();render()});
+  on("[data-vmap]","change",e=>{imp.vmap[e.target.dataset.vmap]=e.target.value;render()});
+  on("#bImp","click",importar);
+  on("#bImpX","click",()=>{imp=null;render()});
+}
+window.addEventListener("beforeunload",e=>{if(rascunho&&(rascunho.fotos.length||rascunho.resumo)){e.preventDefault();e.returnValue=""}});
+if(S.token&&S.quem)iniciar();else telaLogin();
+setInterval(()=>{if(S.token&&document.visibilityState==="visible"&&nav.v!=="nova"&&nav.v!=="importar"&&nav.v!=="novoCliente")puxar()},60000);
+})();
+</script>
+</body>
+</html>
