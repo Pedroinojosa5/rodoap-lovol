@@ -447,7 +447,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-17q";
+const APP_VERSAO="2026-12-17r";
 /* ---------- endereço antigo: aviso de mudança ---------- */
 (function(){ if(location.hostname!=="pedroinojosa5.github.io") return;
   const NOVO="https://rodoapmaquinas.github.io/";
@@ -700,7 +700,6 @@ function viewHome(main){
   if(!MEC()) main.append(el("div",{style:"margin:-4px 0 14px;display:flex;gap:8px;flex-wrap:wrap"}, el("button",{class:"btn primary",onclick:()=>go({v:"nf"})},"Lançar NF (entrada ou venda)"),
     el("button",{class:"btn ghost",onclick:()=>go({v:"contatos"})},"📞 Contatos da semana"),
     CENTRAL()?el("button",{class:"btn ghost",onclick:()=>go({v:"envios"})},"📤 Envios ao cliente"+(()=>{ const n=filaEnvio().length; return n?" · "+n:""; })()):null,
-    DIR()?el("button",{class:"btn ghost",onclick:()=>go({v:"painel"})},"📊 Painel de faturamento"):null,
     PODE_ANALISE()?el("button",{class:"btn ghost",onclick:()=>go({v:"analise"})},"📈 Análise de pós-venda"):null,
     (PESQUISA_ATIVA||canAdmin)?el("button",{class:"btn ghost",onclick:()=>go({v:"pesquisas"})},"⭐ Pesquisas de satisfação"+(pq.n?" · NPS "+pq.nps:"")):null));
   if(canAdmin) setTimeout(()=>{ if(main.querySelector("#btn-ferr")) return; main.append(el("div",{id:"btn-ferr",style:"margin-top:24px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"}, el("span",{class:"sub"},"Usuários e senhas: aba “usuarios” da planilha no Google Drive."))); },0);
@@ -1975,9 +1974,9 @@ function viewComercial(main){
 // ---------- Dashboards (diretoria e login geral) ----------
 function viewDash(main){
   if(!PODE_ANALISE()){ main.append(el("div",{class:"empty"},"Só a diretoria e o login geral veem os dashboards.")); return; }
-  const aba=nav.aba||"vendas";
+  const aba=DIR()?(nav.aba||"vendas"):(nav.aba&&nav.aba!=="vendas"&&nav.aba!=="margem"?nav.aba:"posvenda");
   main.append(el("div",{class:"head"}, el("div",{}, el("h2",{},"Dashboards"), el("div",{class:"sub"},"Leituras de vendas de máquinas e de pós-venda, com os dados do app e do Krypto.")),
-    el("div",{style:"display:flex;gap:8px;flex-wrap:wrap"}, ...[["vendas","Vendas de máquinas"],["posvenda","Pós-venda e peças"],...(DIR()?[["margem","Simulador de margem"]]:[])].map(([k,l])=>el("button",{class:"btn "+(aba===k?"primary":"ghost"),onclick:()=>go({v:"dash",aba:k})},l)))));
+    el("div",{style:"display:flex;gap:8px;flex-wrap:wrap"}, ...[...(DIR()?[["vendas","Vendas de máquinas"]]:[]),["posvenda","Pós-venda e peças"],...(DIR()?[["margem","Simulador de margem"]]:[])].map(([k,l])=>el("button",{class:"btn "+(aba===k?"primary":"ghost"),onclick:()=>go({v:"dash",aba:k})},l)))));
   if(aba==="margem"){ viewMargem(main); return; }
   // ---- filtros do dashboard (ficam salvos neste aparelho) ----
   const LS=k=>{ try{ return JSON.parse(localStorage.getItem(k)||"null"); }catch(_){ return null; } }, SS=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(_){} };
