@@ -173,6 +173,7 @@ const nomeVend=u=>{const x=(S.vend||[]).find(v=>v.usuario===u);return x?x.nome:(
 const cliDe=id=>D.carteira.find(c=>c.id===id);
 function ultimaVisita(cid){return D.visitas.filter(v=>v.clienteId===cid).sort((a,b)=>String(b.checkin).localeCompare(String(a.checkin)))[0]}
 function inicioPer(p){const d=new Date();d.setHours(0,0,0,0);if(p==="hoje")return d;if(p==="semana"){const k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return d}if(p==="mes"){d.setDate(1);return d}if(p==="30d"){d.setDate(d.getDate()-30);return d}return new Date(0)}
+const META_NOVOS=4; // clientes novos (primeira visita) por semana
 const META_SEMANA=20, META_DIA=META_SEMANA/5, FATOR_ESTRADA=1.25; // meta é semanal; META_DIA só serve para dividir a rota por dia
 function gpsAgora(){return new Promise((ok,er)=>{if(!navigator.geolocation)return er(new Error("Este celular não informa a localização."));navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude,prec:p.coords.accuracy}),e=>er(new Error(e.code===1?"Localização bloqueada. Libere a localização para este site nas configurações do celular.":"Não consegui pegar o GPS. Tente num lugar aberto.")),{enableHighAccuracy:true,timeout:25000,maximumAge:0})})}
 function visDaViagem(vg){const fim=vg.fim?new Date(vg.fim.em):new Date(8.64e15);return D.visitas.filter(v=>v.viagemId===vg.id||(v.usuario===vg.usuario&&!v.viagemId&&new Date(v.checkin)>=new Date(vg.inicio.em)&&new Date(v.checkin)<=fim)).sort((a,b)=>String(a.checkin).localeCompare(String(b.checkin)))}
@@ -184,6 +185,8 @@ const durH=(a,b)=>{const m=Math.round((new Date(b)-new Date(a))/6e4);return m<60
 function diasUteis(ini,fim){let n=0;const d=new Date(ini);d.setHours(0,0,0,0);const f=new Date(fim);f.setHours(0,0,0,0);while(d<=f){const w=d.getDay();if(w>0&&w<6)n++;d.setDate(d.getDate()+1)}return n}
 function metaDe(per){if(per==="semana")return META_SEMANA;if(per==="mes"){const a=inicioPer("mes"),b=new Date(a.getFullYear(),a.getMonth()+1,0);return Math.round(diasUteis(a,b)*META_SEMANA/5)}
   if(per==="30d")return Math.round(diasUteis(inicioPer("30d"),new Date())*META_SEMANA/5);return 0}
+function primeirasVisitas(){const f={};D.visitas.forEach(v=>{if(!f[v.clienteId]||String(v.checkin)<String(f[v.clienteId].checkin))f[v.clienteId]=v});return f}
+function novosDe(u,ini){const f=primeirasVisitas();return Object.values(f).filter(v=>v.usuario===u&&new Date(v.checkin)>=ini).length}
 function uteisRestantes(){const d=new Date(),w=d.getDay();return w===0||w===6?0:6-w}
 const corPct=p=>p>=100?"var(--ok)":p>=75?"var(--warn)":"var(--bad)";
 function barra(n,meta){const p=meta?Math.round(n/meta*100):0;return `<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;height:10px;background:var(--bg);border-radius:6px;overflow:hidden"><div style="width:${Math.min(100,p)}%;height:100%;background:${corPct(p)}"></div></div><b style="color:${corPct(p)};min-width:42px;text-align:right">${p}%</b></div>`}
@@ -209,6 +212,7 @@ function vHome(){
     const falta=Math.max(0,META_SEMANA-sm),rest=uteisRestantes();
     return `<div class="card"><h3>Minha meta · ${META_SEMANA} visitas por semana</h3>
     <p style="margin:4px 0">Semana: <b>${sm} de ${META_SEMANA}</b>${falta?` · faltam <b>${falta}</b>${rest?` em ${rest} dia${rest>1?"s":""} ${rest>1?"úteis":"útil"} (≈ ${Math.ceil(falta/rest)} por dia)`:""}`:" ✓ meta da semana batida"}</p>${barra(sm,META_SEMANA)}
+    ${(()=>{const nv=novosDe(u,inicioPer("semana"));return `<p style="margin:10px 0 4px">Clientes novos: <b>${nv} de ${META_NOVOS}</b>${nv>=META_NOVOS?" ✓":` · faltam ${META_NOVOS-nv}`} <span class="sub">(primeira visita a uma empresa)</span></p>${barra(nv,META_NOVOS)}`})()}
     <p class="sub" style="margin:6px 0 0">Hoje: ${hj} visita${hj===1?"":"s"}. Dia de cidade grande compensa dia de estrada longa: o que vale é fechar a semana.</p>
     <p style="margin:10px 0 4px">Mês: <b>${ms}</b> de ${metaDe("mes")}</p>${barra(ms,metaDe("mes"))}</div>`})()}
   <div class="kpis"><div class="kpi"><span class="n">${nS}</span><span class="l">visitas nesta semana${VE_EQUIPE()?" (equipe)":""}</span></div><div class="kpi"><span class="n">${nM}</span><span class="l">visitas no mês</span></div><div class="kpi"><span class="n">${D.carteira.length}</span><span class="l">clientes na ${VE_EQUIPE()?"carteira":"sua carteira"}</span></div></div>
@@ -410,7 +414,7 @@ function statusEquipe(ini){
   const per=filtro.per, meta=metaDe(per), hoje=inicioPer("hoje"), sem=inicioPer("semana"), mes=inicioPer("mes");
   const users=S.vend.map(v=>v.usuario);D.visitas.forEach(v=>{if(!users.includes(v.usuario))users.push(v.usuario)});
   const lin=users.map(u=>{const l=D.visitas.filter(v=>v.usuario===u&&new Date(v.checkin)>=ini);
-    return {u,n:l.length,hj:contaVis(D.visitas,u,hoje),cli:new Set(l.map(v=>v.clienteId)).size,pro:l.filter(v=>v.prospectNovo).length,q:l.filter(v=>v.temperatura==="quente").length,pct:meta?Math.round(l.length/meta*100):0}}).sort((a,b)=>b.n-a.n);
+    return {u,n:l.length,hj:contaVis(D.visitas,u,hoje),nv:novosDe(u,ini),cli:new Set(l.map(v=>v.clienteId)).size,pro:l.filter(v=>v.prospectNovo).length,q:l.filter(v=>v.temperatura==="quente").length,pct:meta?Math.round(l.length/meta*100):0}}).sort((a,b)=>b.n-a.n);
   const tot=lin.reduce((a,x)=>a+x.n,0), metaT=meta*lin.length, pctT=metaT?Math.round(tot/metaT*100):0;
   const dia=new Date().getDay(), util=dia>0&&dia<6;
   const semHoje=util?lin.filter(x=>x.hj===0):[], bateram=lin.filter(x=>x.pct>=100);
@@ -429,16 +433,16 @@ function statusEquipe(ini){
    <div class="kpis" style="margin:8px 0">
     <div class="kpi" style="border-left-color:${corPct(pctT)}"><span class="n">${tot}${meta?`<span style="font-size:16px;color:var(--muted)"> / ${metaT}</span>`:""}</span><span class="l">visitas da equipe${meta?` · ${pctT}% da meta`:""}</span></div>
     <div class="kpi"><span class="n">${new Set(lp.map(v=>v.clienteId)).size}</span><span class="l">clientes visitados</span></div>
-    <div class="kpi"><span class="n">${lp.filter(v=>v.prospectNovo).length}</span><span class="l">prospects novos</span></div>
+    ${(()=>{const nvT=lin.reduce((a,x)=>a+x.nv,0),mN=per==="semana"?META_NOVOS*lin.length:0;return `<div class="kpi" style="border-left-color:${mN?corPct(Math.round(nvT/mN*100)):"var(--brand)"}"><span class="n">${nvT}${mN?`<span style="font-size:16px;color:var(--muted)"> / ${mN}</span>`:""}</span><span class="l">clientes novos (1ª visita)</span></div>`})()}
     <div class="kpi" style="border-left-color:var(--bad)"><span class="n">${temps.quente}</span><span class="l">negócios quentes · ${temps.morno} mornos · ${temps.frio} frios</span></div>
    </div>
-   ${meta?`<p style="margin:4px 0">Meta: <b>${META_SEMANA} visitas por semana por vendedor</b>${per==="semana"?"":` = ${meta} por vendedor ${nomePer}`}.${per==="semana"&&uteisRestantes()?` Faltam ${uteisRestantes()} dia${uteisRestantes()>1?"s":""} ${uteisRestantes()>1?"úteis":"útil"} na semana.`:""}</p>`:""}
+   ${meta?`<p style="margin:4px 0">Meta: <b>${META_SEMANA} visitas por semana por vendedor</b>${per==="semana"?"":` = ${meta} por vendedor ${nomePer}`}.${per==="semana"?` E <b>${META_NOVOS} clientes novos</b> (primeira visita a uma empresa).`:""}${per==="semana"&&uteisRestantes()?` Faltam ${uteisRestantes()} dia${uteisRestantes()>1?"s":""} ${uteisRestantes()>1?"úteis":"útil"} na semana.`:""}</p>`:""}
    <p style="margin:4px 0">${bateram.length?`✅ Batendo a meta: <b>${bateram.map(x=>esc(nomeVend(x.u))).join(", ")}</b>.`:"Ninguém batendo a meta no período."}</p>
    ${util?`<p style="margin:4px 0">${semHoje.length?`⚠️ Sem visita hoje: <b>${semHoje.map(x=>esc(nomeVend(x.u))).join(", ")}</b>.`:"Todos já visitaram hoje."}</p>`:""}
    ${venc?`<p style="margin:4px 0">⏰ ${venc} cliente${venc>1?"s":""} com retorno vencido.</p>`:""}
    ${topMods.length?`<p style="margin:4px 0">Modelos mais procurados: ${topMods.map(([m,n])=>`${esc(m)} (${n})`).join(", ")}.</p>`:""}</div>
-  <div class="card" style="overflow:auto"><h3>Metas por vendedor</h3><table><thead><tr><th>Vendedor</th><th class="n">Hoje</th><th class="n">Visitas</th>${meta?`<th style="min-width:130px">Meta (${meta})</th>`:""}<th class="n">Clientes</th><th class="n">Prospects</th><th class="n">Quentes</th></tr></thead>
-   <tbody>${lin.map(x=>`<tr data-fv="${x.u}" style="cursor:pointer"><td>${esc(nomeVend(x.u))}</td><td class="n" style="color:${util&&!x.hj?"var(--bad)":"inherit"};font-weight:700">${x.hj}</td><td class="n"><b>${x.n}</b></td>${meta?`<td>${barra(x.n,meta)}</td>`:""}<td class="n">${x.cli}</td><td class="n">${x.pro}</td><td class="n">${x.q}</td></tr>`).join("")}</tbody></table></div>
+  <div class="card" style="overflow:auto"><h3>Metas por vendedor</h3><table><thead><tr><th>Vendedor</th><th class="n">Hoje</th><th class="n">Visitas</th>${meta?`<th style="min-width:130px">Meta (${meta})</th>`:""}<th class="n">Novos${per==="semana"?` (meta ${META_NOVOS})`:""}</th><th class="n">Clientes</th><th class="n">Prospects</th><th class="n">Quentes</th></tr></thead>
+   <tbody>${lin.map(x=>`<tr data-fv="${x.u}" style="cursor:pointer"><td>${esc(nomeVend(x.u))}</td><td class="n" style="color:${util&&!x.hj?"var(--bad)":"inherit"};font-weight:700">${x.hj}</td><td class="n"><b>${x.n}</b></td>${meta?`<td>${barra(x.n,meta)}</td>`:""}<td class="n" style="font-weight:700;color:${per==="semana"?(x.nv>=META_NOVOS?"var(--ok)":"var(--bad)"):"inherit"}">${x.nv}${per==="semana"?"/"+META_NOVOS:""}</td><td class="n">${x.cli}</td><td class="n">${x.pro}</td><td class="n">${x.q}</td></tr>`).join("")}</tbody></table></div>
   <div class="card"><h3>Semana dia a dia</h3>${grade}</div>`;
 }
 
