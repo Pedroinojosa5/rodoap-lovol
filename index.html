@@ -207,7 +207,7 @@ table.t .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowr
       <button class="btn ghost" id="btn-sair" onclick="sair()">Sair</button>
     </div>
   </div></div>
-<div class="modbar hidden" id="modbar"><div class="in"><button id="mod-pos" class="on" onclick="go({v:'home'})">Pós-venda</button><button id="mod-com" onclick="go({v:'comercial'})">Comercial</button><button id="mod-dash" onclick="go({v:'dash'})">Dashboards</button></div></div>
+<div class="modbar hidden" id="modbar"><div class="in"><button id="mod-pos" class="on" onclick="go({v:'home'})">Pós-venda</button><button id="mod-com" onclick="go({v:'comercial'})">Comercial</button><button id="mod-dash" onclick="go({v:'dash'})">Dashboards</button><button id="mod-vis" onclick="location.href='visitas.html'">Visitas</button></div></div>
 <div class="wrap">
   <nav class="crumbs" id="crumbs" aria-label="Caminho"></nav>
   <div id="conn" class="note hidden"></div>
@@ -445,7 +445,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-16l";
+const APP_VERSAO="2026-12-17a";
 /* ---------- endereço antigo: aviso de mudança ---------- */
 (function(){ if(location.hostname!=="pedroinojosa5.github.io") return;
   const NOVO="https://rodoapmaquinas.github.io/";
