@@ -447,7 +447,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-17p";
+const APP_VERSAO="2026-12-17q";
 /* ---------- endereço antigo: aviso de mudança ---------- */
 (function(){ if(location.hostname!=="pedroinojosa5.github.io") return;
   const NOVO="https://rodoapmaquinas.github.io/";
@@ -1782,7 +1782,7 @@ function viewAnalise(main){
   const F=viewAnalise.f||(viewAnalise.f={per:"12",uf:"",loja:"",vend:"",filtro:"",ord:"total",desc:true});
   const hoje=new Date(); const iso=d=>d.toISOString().slice(0,10);
   const DIA=864e5; const dias=d=>d?Math.floor((hoje-new Date(d+"T12:00:00"))/DIA):null;
-  const ini= F.per==="12"? iso(new Date(hoje-365*DIA)) : F.per==="6"? iso(new Date(hoje-182*DIA)) : F.per==="ano"? hoje.getFullYear()+"-01-01" : "";
+  const ini= F.per==="mes"? hoje.getFullYear()+"-"+String(hoje.getMonth()+1).padStart(2,"0")+"-01" : F.per==="12"? iso(new Date(hoje-365*DIA)) : F.per==="6"? iso(new Date(hoje-182*DIA)) : F.per==="ano"? hoje.getFullYear()+"-01-01" : "";
   const dataVenda=m=>{ const d=(m.docs||[]).filter(x=>x.tipo==="NF venda"&&x.data).sort((a,b)=>a.data<b.data?1:-1)[0]; return String(m.vendidaEm||d?.data||"").slice(0,10); };
   const nrm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/\b(LTDA|ME|EPP|EIRELI|S\/?A)\b/g,"").replace(/[^A-Z0-9]/g,"");
   const ufDe=u=>{ const m=String(u||"").match(/\/([A-Z]{2})$/); return m?m[1]:""; };
@@ -1826,7 +1826,7 @@ function viewAnalise(main){
   const sel=(lbl,val,opts,set)=>{ const s=el("select",{"aria-label":lbl}, opts.map(([v,t])=>el("option",{value:v,selected:val===v},t))); s.onchange=()=>{ set(s.value); render(); }; return s; };
   main.append(el("div",{class:"head"}, el("div",{}, el("h2",{},"Análise de pós-venda"), el("div",{class:"sub"},(window.FATUR&&window.FATUR.length? "Histórico do Krypto (Contas a Receber, 21/03/2025 a 30/11/2026) + NFs lançadas no app depois disso. " : "NFs de peças e serviços lançadas no app. ")+"Só diretoria e geral veem esta tela.")),
     el("div",{style:"display:flex;gap:8px;flex-wrap:wrap"},
-      sel("Período",F.per,[["12","Últimos 12 meses"],["6","Últimos 6 meses"],["ano","Este ano"],["tudo","Todo o histórico"]],v=>F.per=v),
+      sel("Período",F.per,[["mes","Este mês"],["12","Últimos 12 meses"],["6","Últimos 6 meses"],["ano","Este ano"],["tudo","Todo o histórico"]],v=>F.per=v),
       sel("Estado",F.uf,[["","Todos os estados"],...Object.entries(ESTADOS)],v=>{F.uf=v;F.loja="";}),
       sel("Loja",F.loja,[["","Todas as lojas"],...lojas.map(l=>[l,l])],v=>F.loja=v),
       sel("Vendedor",F.vend,[["","Todos os vendedores"],...vends.map(l=>[l,l])],v=>F.vend=v),
