@@ -520,8 +520,8 @@ const PRIO_COR={A:"#c4302b",B:"#e08a00",C:"#245078"};
 const corCli=c=>!ehProsp(c)?"#1f7a3d":(PRIO_COR[String(c.prioridade||"").toUpperCase()]||"#66707a");
 const munDe=(cidade,uf)=>MUN&&MUN[String(uf||"").toUpperCase()+"|"+norm(cidade)];
 function posCli(c){
-  if(c.lat&&c.lng)return{lat:+c.lat,lng:+c.lng,aprox:!!c.latAprox};
-  const m=munDe(c.cidade,c.uf);if(!m)return null;
+  const m=(c.lat&&c.lng)?[+c.lat,+c.lng]:munDe(c.cidade,c.uf);if(!m)return null;
+  if(c.lat&&c.lng&&!c.latAprox)return{lat:+c.lat,lng:+c.lng,aprox:false};
   let h=0;for(const ch of String(c.id))h=(h*31+ch.charCodeAt(0))|0;h=h>>>0;
   const a=(h%360)*Math.PI/180,r=((h>>>9)%100)/100*0.03;
   return{lat:m[0]+Math.sin(a)*r,lng:m[1]+Math.cos(a)*r,aprox:true};
@@ -553,19 +553,30 @@ async function montarMapa(){
   try{await Promise.all([carregarLeaflet(),carregarMun()])}catch(e){el.innerHTML=`<p class="sub" style="padding:12px">Sem internet para carregar o mapa. Tente de novo.</p>`;return}
   if(nav.v!=="mapa"||!document.body.contains(el))return;
   el.innerHTML="";
-  const map=L.map(el,{preferCanvas:true});MAPA=map;
+  const map=L.map(el,{tap:false,zoomControl:false});MAPA=map;L.control.zoom({position:"bottomright"}).addTo(map);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(map);
   const uv=ultVis(),pts=[];let semPos=0;
   mapaLista().forEach(c=>{const p=posCli(c);if(p)pts.push({c,p});else semPos++});
   const peso=c=>!ehProsp(c)?.9:({A:1,B:.6,C:.35}[String(c.prioridade||"").toUpperCase()]||.4);
   const heat=L.heatLayer(pts.map(o=>[o.p.lat,o.p.lng,peso(o.c)]),{radius:24,blur:20,minOpacity:.35,maxZoom:9,gradient:{.25:"#2c7bb6",.45:"#abd9e9",.6:"#ffffbf",.8:"#fdae61",1:"#d7191c"}});
-  const cl=L.markerClusterGroup({disableClusteringAtZoom:12,maxClusterRadius:60,showCoverageOnHover:false,chunkedLoading:true});
+  const cl=L.markerClusterGroup({disableClusteringAtZoom:14,maxClusterRadius:60,showCoverageOnHover:false,zoomToBoundsOnClick:false,spiderfyOnMaxZoom:false,chunkedLoading:true});
   const naRota=idsNaRota();
   pts.forEach(o=>{const c=o.c,nunca=!uv[c.id],r=naRota[c.id];
-    const m=L.circleMarker([o.p.lat,o.p.lng],{radius:r?10:8,color:r?"#ffc102":nunca?"#fff":"#1f2326",weight:r?4:2,fillColor:corCli(c),fillOpacity:.92});
-    m.bindPopup(()=>popupCli(c,uv[c.id]));cl.addLayer(m)});
+    const m=L.circleMarker([o.p.lat,o.p.lng],{radius:r?11:9,color:r?"#ffc102":nunca?"#fff":"#1f2326",weight:r?4:2,fillColor:corCli(c),fillOpacity:.92,bubblingMouseEvents:false});
+    m._cli=c;m.bindPopup(()=>popupCli(c,uv[c.id]));cl.addLayer(m)});
+  // tocar num grupo: lista os clientes dele (ou aproxima, se for grande demais)
+  cl.on("clusterclick",e=>{const ms=e.layer.getAllChildMarkers();
+    if(ms.length>40&&map.getZoom()<11){e.layer.zoomToBounds({padding:[30,30]});return}
+    ms.sort((a,b)=>(ehProsp(a._cli)?1:0)-(ehProsp(b._cli)?1:0)||String(a._cli.prioridade||"Z").localeCompare(String(b._cli.prioridade||"Z"))||a._cli.nome.localeCompare(b._cli.nome));
+    const html=`<div style="font:14px var(--body);min-width:220px"><b>${ms.length} clientes aqui</b><div style="max-height:260px;overflow:auto;margin-top:6px">${ms.map(m=>{const c=m._cli;return `<div class="pcl" data-pcl="${esc(c.id)}" style="display:flex;gap:8px;align-items:center;padding:7px 2px;border-top:1px solid #eee;cursor:pointer"><span style="width:12px;height:12px;border-radius:50%;background:${corCli(c)};flex:0 0 12px"></span><span style="flex:1"><b style="display:block;font-size:13px;line-height:1.25">${esc(c.nome)}</b><span style="color:#66707a;font-size:12px">${esc([c.cidade,c.uf].filter(Boolean).join("/"))}${ehProsp(c)&&c.prioridade?" · "+esc(String(c.prioridade).toUpperCase()):""}${uv[c.id]?"":" · nunca visitado"}</span></span></div>`}).join("")}</div><button class="btn" style="margin-top:8px;padding:6px 10px;width:100%" data-pzoom="1">Aproximar no mapa</button></div>`;
+    const pp=L.popup({maxWidth:300}).setLatLng(e.layer.getLatLng()).setContent(html).openOn(map);
+    const box=pp.getElement();if(!box)return;
+    box.querySelectorAll("[data-pcl]").forEach(x=>x.onclick=()=>{const m=ms.find(k=>k._cli.id===x.dataset.pcl);L.popup({maxWidth:300}).setLatLng(e.layer.getLatLng()).setContent(popupCli(m._cli,uv[m._cli.id])).openOn(map)});
+    box.querySelector("[data-pzoom]").onclick=()=>{map.closePopup();e.layer.zoomToBounds({padding:[30,30]})}});
+  // tocar na mancha de calor: aproxima ali
+  map.on("click",e=>{const z=map.getZoom();if(z<12)map.setView(e.latlng,Math.min(z+2,13))});
   const porUf={};pts.forEach(o=>{const u=o.c.uf||"?";const s=porUf[u]=porUf[u]||{n:0,la:0,ln:0};s.n++;s.la+=o.p.lat;s.ln+=o.p.lng});
-  const ufL=L.layerGroup(Object.entries(porUf).map(([u,s])=>L.marker([s.la/s.n,s.ln/s.n],{interactive:false,icon:L.divIcon({className:"ufl",html:`<b>${esc(u)}</b>${s.n}`,iconSize:[58,42],iconAnchor:[29,21]})})));
+  const ufL=L.layerGroup(Object.entries(porUf).map(([u,s])=>L.marker([s.la/s.n,s.ln/s.n],{interactive:false,keyboard:false,icon:L.divIcon({className:"ufl",html:`<b>${esc(u)}</b>${s.n}`,iconSize:[58,42],iconAnchor:[29,21]})})));
   const ajusta=()=>{const z=map.getZoom();
     if(z<11){if(!map.hasLayer(heat))heat.addTo(map)}else if(map.hasLayer(heat))map.removeLayer(heat);
     if(z<8){if(map.hasLayer(cl))map.removeLayer(cl);if(!map.hasLayer(ufL))ufL.addTo(map)}else{if(map.hasLayer(ufL))map.removeLayer(ufL);if(!map.hasLayer(cl))cl.addTo(map)}};
@@ -586,7 +597,14 @@ function popupCli(c,uvis){
   const d=uvis?diasDesde(uvis.checkin):null,pr=String(c.prioridade||"").toUpperCase();
   const r=minhaRota(semanaDe(0))||minhaRota(semanaDe(1));
   const dias=r&&!r.ro?r.dias.map((x,i)=>({x,i})).filter(o=>o.x.cidade):[];
-  return `<div style="min-width:200px;font:14px var(--body)"><b>${esc(c.nome)}</b><br><span style="color:#66707a">${esc([c.cidade,c.uf].filter(Boolean).join("/"))}${c.segmento?" · "+esc(c.segmento):""}</span><br>
+  const tel=String(c.telefone||"").split("/")[0].trim();
+  return `<div style="min-width:220px;font:14px var(--body)"><b style="font-size:15px">${esc(c.nome)}</b>${c.fantasia?`<br><span style="color:#66707a">${esc(c.fantasia)}</span>`:""}
+  <div style="margin:6px 0;font-size:13px;line-height:1.45">
+  <div><span style="color:#66707a">CNPJ:</span> ${c.doc?esc(c.doc):"<i style='color:#66707a'>não informado</i>"}</div>
+  <div><span style="color:#66707a">Endereço:</span> ${c.endereco?esc(c.endereco)+" · ":""}${esc([c.cidade,c.uf].filter(Boolean).join("/"))}${c.endereco?"":" <i style='color:#66707a'>(só o município)</i>"}</div>
+  ${c.segmento?`<div><span style="color:#66707a">Segmento:</span> ${esc(c.segmento)}${c.porte?" · porte "+esc(c.porte):""}</div>`:""}
+  ${tel?`<div><span style="color:#66707a">Telefone:</span> <a href="tel:${esc(tel.replace(/[^\d+]/g,""))}">${esc(tel)}</a></div>`:""}
+  </div>
   ${ehProsp(c)?`Prospect <b style="color:${corCli(c)}">${esc(pr||"—")}</b>`:"Cliente da carteira"} · ${d==null?`<b style="color:#c4302b">nunca visitado</b>`:"última visita há "+d+" dia"+(d===1?"":"s")}
   ${uvis&&uvis.temperatura?"<br>Última visita: "+esc(uvis.temperatura)+" · "+esc(uvis.proximo||""):""}
   ${VE_EQUIPE()?"<br>Vendedor: "+esc(c.vendedor?nomeVend(c.vendedor):"livre"):""}
