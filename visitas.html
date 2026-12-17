@@ -81,7 +81,7 @@ let S={token:null,quem:null,vend:[]};try{S=Object.assign(S,JSON.parse(localStora
 let D={visitas:[],carteira:[],viagens:[],bases:{}};try{D=JSON.parse(localStorage.getItem("vis-cache")||"null")||D}catch(e){}
 let VIAG=null;try{VIAG=JSON.parse(localStorage.getItem("vis-viagem")||"null")}catch(e){}
 const salvarViag=()=>{try{VIAG?localStorage.setItem("vis-viagem",JSON.stringify(VIAG)):localStorage.removeItem("vis-viagem")}catch(e){}};
-let nav={v:"home"}, rascunho=null, filtro={vend:"",per:"semana",q:"",cq:"",cvend:"",corig:""};
+let nav={v:"home"}, rascunho=null, filtro={vend:"",per:"semana",q:"",cq:"",cvend:"",corig:"ativa"};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().trim();
@@ -227,17 +227,18 @@ const itVisita=v=>`<div class="it" data-vis="${v.id}">${v.fotos&&v.fotos[0]&&v.f
 function vCarteira(){
   let l=D.carteira.slice();
   if(filtro.cvend)l=l.filter(c=>c.vendedor===filtro.cvend);
-  const ehProsp=c=>c.origem==="mapeamento"||c.origem==="licitacao";
-  if(filtro.corig==="minha")l=l.filter(c=>!ehProsp(c)||c.vendedor);
+  if(filtro.corig==="ativa"&&!filtro.cq)l=l.filter(ehAtivo);
+  else if(filtro.corig==="minha")l=l.filter(c=>!ehProsp(c));
   else if(/^[ABC]$/.test(filtro.corig))l=l.filter(c=>ehProsp(c)&&(c.prioridade||"").toUpperCase()===filtro.corig);
   else if(filtro.corig==="lic")l=l.filter(c=>c.origem==="licitacao"||c.licitacao);
   if(filtro.cq){const q=norm(filtro.cq);l=l.filter(c=>norm([c.nome,c.fantasia,c.doc,c.cidade,c.contato].join(" ")).includes(q))}
   const ud={};D.visitas.forEach(v=>{if(!ud[v.clienteId]||v.checkin>ud[v.clienteId])ud[v.clienteId]=v.checkin});
-  l.sort((a,b)=>(ud[a.id]||"").localeCompare(ud[b.id]||"")||a.nome.localeCompare(b.nome));
+  const rk=c=>!ehProsp(c)?0:c.qualifIntencao==="sim"?0:({A:1,B:2,C:3}[String(c.prioridade||"").toUpperCase()]||3);
+  l.sort((a,b)=>rk(a)-rk(b)||(ud[a.id]||"").localeCompare(ud[b.id]||"")||a.nome.localeCompare(b.nome));
   const lim=l.slice(0,300);
-  return `<h2>Carteira</h2><p class="sub">${l.length} cliente${l.length===1?"":"s"} · quem está há mais tempo sem visita aparece primeiro</p>
+  return `<h2>Carteira</h2><p class="sub">${l.length} cliente${l.length===1?"":"s"} · clientes e A primeiro; dentro de cada grupo, quem está há mais tempo sem visita${filtro.corig==="ativa"&&!filtro.cq?" · <b>Ativa</b> = clientes, prospects A e B e qualificados. Os C ficam no Banco (a busca procura em todos).":""}</p>
   <div class="row" style="margin-bottom:10px"><input id="cq" type="search" placeholder="Buscar nome, CNPJ, cidade…" value="${esc(filtro.cq)}">${VE_EQUIPE()?`<select id="cvend"><option value="">Todos os vendedores</option>${S.vend.map(v=>`<option value="${v.usuario}" ${filtro.cvend===v.usuario?"selected":""}>${esc(v.nome)}</option>`).join("")}<option value="" disabled>──</option></select>`:""}</div>
-  <div class="chips" style="margin-bottom:8px">${[["","Todos"],["minha","Carteira"],["A","Prospects A"],["B","Prospects B"],["C","Prospects C"],["lic","Licitações"]].map(([k,t])=>`<button class="chip" data-corig="${k}" aria-pressed="${filtro.corig===k}">${t} <span class="sub">${k===""?D.carteira.length:k==="minha"?D.carteira.filter(c=>!(c.origem==="mapeamento"||c.origem==="licitacao")||c.vendedor).length:k==="lic"?D.carteira.filter(c=>c.origem==="licitacao"||c.licitacao).length:D.carteira.filter(c=>(c.origem==="mapeamento"||c.origem==="licitacao")&&(c.prioridade||"").toUpperCase()===k).length}</span></button>`).join("")}</div>
+  <div class="chips" style="margin-bottom:8px">${[["ativa","Ativa"],["minha","Clientes"],["A","Prospects A"],["B","Prospects B"],["C","Banco (C)"],["lic","Licitações"],["","Todos"]].map(([k,t])=>`<button class="chip" data-corig="${k}" aria-pressed="${filtro.corig===k}">${t} <span class="sub">${k===""?D.carteira.length:k==="ativa"?D.carteira.filter(ehAtivo).length:k==="minha"?D.carteira.filter(c=>!ehProsp(c)).length:k==="lic"?D.carteira.filter(c=>c.origem==="licitacao"||c.licitacao).length:D.carteira.filter(c=>ehProsp(c)&&(c.prioridade||"").toUpperCase()===k).length}</span></button>`).join("")}</div>
   <button class="btn" id="bNovoCli" style="margin-bottom:10px">+ Cliente novo (prospect)</button>
   <div class="card list">${lim.map(c=>{const d=diasDesde(ud[c.id]);return `<div class="it" data-cli="${c.id}"><div class="m"><b>${esc(c.nome)}</b><div class="s">${c.prioridade?`<b style="color:${{A:"var(--bad)",B:"var(--warn)",C:"var(--navy)"}[String(c.prioridade).toUpperCase()]||"inherit"}">${esc(String(c.prioridade).toUpperCase())}</b> · `:""}${esc([c.cidade,c.uf].filter(Boolean).join("/"))}${c.segmento?" · "+esc(c.segmento):""}${VE_EQUIPE()?" · "+esc(c.vendedor?nomeVend(c.vendedor):"livre"):""}${c.origem==="prospect"?" · prospect":c.origem==="licitacao"?" · licitação":""}</div></div><span class="tag" style="${d==null?"background:var(--bad-soft);color:var(--bad)":d>60?"background:var(--warn-soft);color:var(--warn)":""}">${d==null?"nunca visitado":d===0?"hoje":d+" dias"}</span></div>`}).join("")||`<p class="sub">Nenhum cliente${D.carteira.length?" com esse filtro":" na carteira ainda. A diretoria vai carregar a carteira; enquanto isso, cadastre prospects"}.</p>`}${l.length>300?`<p class="sub">Mostrando 300. Use a busca.</p>`:""}</div>`;
 }
@@ -249,15 +250,25 @@ function vCliente(id){
   <p>${esc([c.cidade,c.uf].filter(Boolean).join("/"))||""}${c.segmento?" · "+esc(c.segmento):""}${c.porte?" · porte "+esc(c.porte):""}${c.prioridade?` · <b>prioridade ${esc(String(c.prioridade).toUpperCase())}</b>`:""}</p>
   ${c.obs?`<p class="sub">${esc(c.obs)}</p>`:""}
   ${c.orgao||c.objeto?`<div class="pend" style="background:var(--info-soft);color:var(--navy)"><b>Licitação</b>${c.orgao?" · "+esc(c.orgao):""}${c.objeto?"<br>"+esc(c.objeto):""}${c.valor?"<br>Valor: "+esc(c.valor):""}${c.dataLic?" · "+esc(c.dataLic):""}</div>`:""}
-  ${!c.vendedor&&(c.origem==="mapeamento"||c.origem==="licitacao")?`<p class="sub">Prospect livre: quem visitar primeiro fica com ele.</p>`:""}
+  ${!c.vendedor&&ehProsp(c)?`<p class="sub">Prospect livre: quem visitar primeiro fica com ele.</p>`:""}
   <p>${c.contato?esc(c.contato)+"<br>":""}${c.telefone?`<a href="tel:${esc(c.telefone.replace(/[^\d+]/g,""))}">${esc(c.telefone)}</a> · <a href="https://wa.me/55${esc(c.telefone.replace(/\D/g,"").replace(/^55/,""))}" target="_blank">WhatsApp</a><br>`:""}${c.email?esc(c.email):""}</p>
   ${VE_EQUIPE()?`<p class="sub">Vendedor: <b>${esc(nomeVend(c.vendedor))}</b></p>`:""}
   ${c.lat?`<p><a href="https://maps.google.com/?q=${c.lat},${c.lng}" target="_blank">Ver no mapa</a></p>`:""}
   <div style="margin:10px 0"><b style="font-size:13px">Sua classificação deste cliente</b> <span class="sub">(ajude a acertar a prioridade)</span>
   <div class="chips" style="margin-top:6px">${["A","B","C"].map(k=>`<button class="chip" data-prio="${c.id}|${k}" aria-pressed="${String(c.prioridade||"").toUpperCase()===k}" style="${String(c.prioridade||"").toUpperCase()===k?`background:${PRIO_COR[k]};border-color:${PRIO_COR[k]}`:""}"><b>${k}</b> ${{A:"compra forte",B:"médio",C:"pequeno"}[k]}</button>`).join("")}</div>
   ${c.prioridadePor?`<div class="sub" style="margin-top:4px">Classificado por ${esc(nomeVend(c.prioridadePor))}</div>`:""}</div>
+  ${ehProsp(c)?cardQualif(c):""}
   <button class="btn pri big" data-visitar="${c.id}">Visitar agora</button></div>
   <h3>Histórico de visitas (${vs.length})</h3><div class="card list">${vs.map(itVisita).join("")||`<p class="sub">Nenhuma visita ainda.</p>`}</div>`;
+}
+function cardQualif(c){
+  const q=c.qualifIntencao;
+  return `<div class="card" style="background:var(--info-soft);margin:10px 0;padding:10px"><b style="font-size:13px">Qualificação por telefone</b> <span class="sub">(ligue antes de ir: vale a visita?)</span>
+  ${c.qualifEm?`<div class="sub" style="margin-top:4px">Última: ${esc(String(c.qualifEm).slice(0,10))} por ${esc(nomeVend(c.qualifPor))} · ${esc({sim:"quer comprar/trocar",talvez:"talvez",nao:"sem interesse"}[q]||"")}${c.qualifMaq?" · "+esc(c.qualifMaq):""}</div>`:""}
+  <label style="margin-top:6px">Máquinas que tem hoje (quantas e marca)</label><input id="qmaq" value="${esc(c.qualifMaq||"")}" placeholder="Ex.: 2 retros JCB, 1 pá Case / nenhuma">
+  <label>Pensa em comprar ou trocar máquina em 12 meses?</label>
+  <div class="chips" style="margin-top:6px">${[["sim","Sim"],["talvez","Talvez"],["nao","Não"]].map(([k,t])=>`<button class="chip" data-qual="${c.id}|${k}" aria-pressed="${q===k}">${t}</button>`).join("")}</div>
+  <div class="sub" style="margin-top:4px">Sim vira prioridade A e entra na rota · Talvez vira B · Não vira C (banco)</div></div>`;
 }
 function vNovoCliente(){
   const ok=VE_EQUIPE();
@@ -536,7 +547,8 @@ function carregarLeaflet(){return leafP||(leafP=(async()=>{
   await carregarJs(CDN+"leaflet/1.9.4/leaflet.js");
   await Promise.all([carregarJs(CDN+"leaflet.heat/0.2.0/leaflet-heat.js"),carregarJs(CDN+"leaflet.markercluster/1.5.3/leaflet.markercluster.js")]);
 })().catch(e=>{leafP=null;throw e}))}
-const ehProsp=c=>c.origem==="mapeamento"||c.origem==="licitacao";
+const ehProsp=c=>c.origem==="mapeamento"||c.origem==="licitacao"||c.origem==="receita";
+const ehAtivo=c=>!ehProsp(c)||/^[AB]$/i.test(String(c.prioridade||""))||c.qualifIntencao==="sim"||c.qualifIntencao==="talvez";
 const PRIO_COR={A:"#c4302b",B:"#e08a00",C:"#245078"};
 const corCli=c=>!ehProsp(c)?"#1f7a3d":(PRIO_COR[String(c.prioridade||"").toUpperCase()]||"#66707a");
 const munDe=(cidade,uf)=>MUN&&MUN[String(uf||"").toUpperCase()+"|"+norm(cidade)];
@@ -652,7 +664,8 @@ function pontua(c,lv,data){
   const t=lv&&lv.temperatura;if(t==="quente"){s+=50;why.push("quente")}else if(t==="morno")s+=15;else if(t==="frio")s-=30;
   if(lv&&/sem interesse/i.test(lv.proximo||""))s-=60;
   const pr=String(c.prioridade||"").toUpperCase();
-  if(ehProsp(c)&&pr){s+=({A:45,B:20,C:5}[pr]||0);why.push("prospect "+pr)}else if(!ehProsp(c)){s+=25;why.push("cliente")}
+  if(c.qualifIntencao==="sim"){s+=60;why.push("qualificado: quer comprar")}
+  if(ehProsp(c)&&pr){s+=({A:45,B:20,C:-40}[pr]||0);why.push("prospect "+pr)}else if(!ehProsp(c)){s+=25;why.push("cliente")}
   if(!lv){s+=30;why.push("nunca visitado")}else{const dd=diasDesde(lv.checkin);if(dd<14)s-=80;else s+=Math.min(dd,120)/3;if(dd>=45)why.push(dd+" dias sem visita")}
   return{s,why};
 }
@@ -822,6 +835,11 @@ function bindMapaRota(on){
   on("#rtBase","change",e=>mudarRota(tSem(),r=>{r.trajeto=r.trajeto||{};r.trajeto.daBase=e.target.checked;delete r.trajeto.km}));
   on("#rtVolta","change",e=>mudarRota(tSem(),r=>{r.trajeto=r.trajeto||{};r.trajeto.volta=e.target.checked;delete r.trajeto.km}));
   on("#bMontarRota","click",()=>montarPelaRota());
+  on("[data-qual]","click",async e=>{const [id,k]=e.currentTarget.dataset.qual.split("|");const c=cliDe(id);if(!c)return;const ant=JSON.parse(JSON.stringify(c));
+    const maq=(document.getElementById("qmaq")||{}).value||"";const pr={sim:"A",talvez:"B",nao:"C"}[k];
+    Object.assign(c,{qualifIntencao:k,qualifMaq:maq.trim(),qualifEm:new Date().toISOString(),qualifPor:S.quem.usuario,prioridade:pr,prioridadePor:S.quem.usuario});salvarCache();render();
+    try{const r=await call("cliente",{cliente:{id:c.id,nome:c.nome,qualifIntencao:k,qualifMaq:c.qualifMaq,qualifEm:c.qualifEm,qualifPor:c.qualifPor,prioridade:pr,prioridadePor:c.prioridadePor}});Object.assign(c,r.cliente);salvarCache();toast("Qualificação salva ✓ (prioridade "+pr+")")}
+    catch(err){Object.keys(c).forEach(k2=>delete c[k2]);Object.assign(c,ant);salvarCache();render();toast((err&&err.msg)||"Sem internet. Tente de novo.",3500)}});
   on("[data-prio]","click",async e=>{const [id,k]=e.currentTarget.dataset.prio.split("|");const c=cliDe(id);if(!c)return;const ant=c.prioridade;
     c.prioridade=k;c.prioridadePor=S.quem.usuario;salvarCache();render();
     try{const r=await call("cliente",{cliente:{id:c.id,nome:c.nome,prioridade:k,prioridadePor:S.quem.usuario}});Object.assign(c,r.cliente);salvarCache();toast("Classificado como "+k+" ✓")}
