@@ -353,7 +353,7 @@ function cardViagem(){
   if(semanaPendente())return bTxt+`<div class="card" style="border-left:5px solid var(--bad)"><h3>⛔ Semana passada não finalizada</h3><p style="margin:4px 0">Você iniciou a semana em ${dataBR(VIAG.inicio.em)} (odômetro ${Number(VIAG.inicio.odo).toLocaleString("pt-BR")} km) e não informou o odômetro final.</p><p class="sub" style="margin:0 0 8px">Para começar a nova semana e lançar visitas, finalize a anterior com o odômetro e a foto do painel. Isso aparece para a diretoria.</p><button class="btn pri big" id="bViagFim">Finalizar semana passada</button></div>`;
   const vs=visDaViagem(VIAG);
   return bTxt+`<div class="card" style="border-left:5px solid var(--ok)"><h3>🚗 Semana em andamento</h3>
-   <p style="margin:4px 0">Saída ${dataBR(VIAG.inicio.em)} às ${horaBR(VIAG.inicio.em)} · odômetro ${Number(VIAG.inicio.odo).toLocaleString("pt-BR")} km${VIAG.destino?` · destino: <b>${esc(VIAG.destino)}</b>`:""}</p>
+   <p style="margin:4px 0">Saída ${dataBR(VIAG.inicio.em)} às ${horaBR(VIAG.inicio.em)} · odômetro ${Number(VIAG.inicio.odo).toLocaleString("pt-BR")} km${VIAG.destino?` · destinos: <b>${esc(VIAG.destino)}</b>`:""}</p>
    <p style="margin:4px 0"><b>${vs.length}</b> visita${vs.length===1?"":"s"} nesta semana · ~${km(kmGps(VIAG))} pelo GPS até a última visita · ${durH(VIAG.inicio.em,new Date())} na estrada</p>
    <button class="btn" id="bViagFim" style="width:100%;margin-top:6px">🏁 Finalizar semana (odômetro final)</button></div>`;
 }
@@ -375,12 +375,16 @@ function vViagemForm(k){
   <div class="card"><h3>Odômetro do carro *</h3><input id="vgOdo" type="number" inputmode="numeric" placeholder="km no painel" value="${esc(r.odo)}">
    ${!ini&&VIAG?`<p class="sub" style="margin:6px 0 0">Saída: ${Number(VIAG.inicio.odo).toLocaleString("pt-BR")} km</p>`:""}
    <label>Foto do painel (odômetro) *</label><div class="fotos">${r.foto?`<img src="${r.foto.mini}" id="vgFotoX">`:`<label class="add">＋<input type="file" accept="image/*" capture="environment" id="vgFoto" style="display:none"></label>`}</div></div>
-  ${ini?`<div class="card"><label style="margin-top:0">Destino da semana</label><input id="vgDest" placeholder="Ex.: Feira de Santana → Jacobina" value="${esc(r.destino||(()=>{const rt=minhaRota(semanaDe(0));return rt&&rt.trajeto&&rt.trajeto.paradas?rt.trajeto.paradas.map(p=>p.cidade).join(" → "):""})())}"><p class="sub" style="margin:6px 0 0">Vem da rota da semana. Ajuste só se precisar.</p></div>`:""}
+  ${ini?`<div class="card"><h3>Destinos da semana</h3><p class="sub" style="margin:0 0 8px">Adicione todos os municípios por onde vai passar, na ordem.</p>
+   ${(r.destinos||[]).length?`<div class="list">${r.destinos.map((d,i)=>`<div class="it"><div class="m"><b>${i+1}. ${esc(d)}</b></div>${i?`<button class="chip" data-dsub="${i}" title="Subir">↑</button>`:""}<button class="chip" data-drem="${i}" title="Tirar">✕</button></div>`).join("")}</div>`:`<p class="sub">Nenhum município ainda.</p>`}
+   <div style="display:flex;gap:8px;margin-top:8px"><input id="vgDestAdd" list="dlMunVg" placeholder="Digite o município…" style="flex:1"><button class="btn" id="bVgDestAdd">＋ Adicionar</button></div>
+   <datalist id="dlMunVg">${MUN?Object.keys(MUN).filter(k=>["BA","SE","AL","PE"].includes(k.slice(0,2))).map(k=>`<option value="${esc(MUN[k][2])}/${k.slice(0,2)}">`).join(""):""}</datalist></div>`:""}
   <div class="err" id="vgErr"></div><button class="btn pri big" id="bVgOk">${ini?"Iniciar semana":"Finalizar semana"}</button>`;
 }
-function abrirViagemForm(k){vgRasc={k,em:new Date().toISOString(),gps:null,gpsSt:"wait",gpsMsg:"Pegando sua localização…",odo:"",foto:null,destino:""};go({v:k==="inicio"?"viagemIni":"viagemFim"});gpsViag()}
+function abrirViagemForm(k){const rt0=minhaRota(semanaDe(0));vgRasc={k,em:new Date().toISOString(),gps:null,gpsSt:"wait",gpsMsg:"Pegando sua localização…",odo:"",foto:null,destino:"",destinos:rt0&&rt0.trajeto&&rt0.trajeto.paradas?rt0.trajeto.paradas.map(p=>p.cidade).filter(Boolean):[]};if(k==="inicio")carregarMun().then(()=>{if(vgRasc&&vgRasc.k==="inicio"){lerVg();render()}});go({v:k==="inicio"?"viagemIni":"viagemFim"});gpsViag()}
 function gpsViag(){gpsAgora().then(g=>{if(!vgRasc)return;vgRasc.gps=g;vgRasc.em=new Date().toISOString();vgRasc.gpsSt="ok";lerVg();render()}).catch(e=>{if(!vgRasc)return;vgRasc.gpsSt="err";vgRasc.gpsMsg=e.message;lerVg();render()})}
-function lerVg(){if(!vgRasc)return;if($("#vgOdo"))vgRasc.odo=$("#vgOdo").value;if($("#vgDest"))vgRasc.destino=$("#vgDest").value}
+function lerVg(){if(!vgRasc)return;if($("#vgOdo"))vgRasc.odo=$("#vgOdo").value;vgRasc.destino=(vgRasc.destinos||[]).join(" → ")}
+function addDestVg(){const i=$("#vgDestAdd");if(!i)return;const v=i.value.trim();if(!v)return;lerVg();const d=vgRasc.destinos=vgRasc.destinos||[];if(d[d.length-1]!==v)d.push(v);lerVg();render();setTimeout(()=>{const n=$("#vgDestAdd");if(n)n.focus()},50)}
 async function confirmarViagem(){
   lerVg();const r=vgRasc,er=$("#vgErr");const f=[];if(!r.gps)f.push("localização");if(!(+r.odo>0))f.push("odômetro");if(!r.foto)f.push("foto do painel");
   if(f.length){er.textContent="Falta: "+f.join(", ")+".";return}
@@ -388,8 +392,9 @@ async function confirmarViagem(){
   if(r.k==="inicio"&&precisaRota()){er.textContent="Monte a rota da semana antes de iniciar a semana.";return}
   if(r.k==="inicio"&&VIAG){er.textContent="Finalize a semana anterior antes de iniciar uma nova.";return}
   if(r.k==="fim"){const b=D.bases[S.quem.usuario];if(b){const dk=distKm(b,r.gps);if(dk>25&&!confirm(`Você está a ${Math.round(dk)} km da sua base. A semana deve terminar em casa. Finalizar aqui mesmo assim? (vai aparecer para a diretoria)`))return}}
-  if(r.k==="inicio"){const rt=minhaRota(semanaDe(0));if(!r.destino&&rt&&rt.trajeto&&rt.trajeto.paradas)r.destino=rt.trajeto.paradas.map(p=>p.cidade).join(" → ");
-    VIAG={id:"g"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),usuario:S.quem.usuario,inicio:pt,destino:(r.destino||"").trim()};
+  if(r.k==="inicio"){const pend=$("#vgDestAdd")&&$("#vgDestAdd").value.trim();if(pend){r.destinos=r.destinos||[];r.destinos.push(pend);lerVg()}
+    if(!(r.destinos||[]).length){er.textContent="Adicione pelo menos um município de destino.";return}
+    VIAG={id:"g"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),usuario:S.quem.usuario,inicio:pt,destino:r.destinos.join(" → "),destinos:r.destinos.slice()};
     await IDB.put({id:"q"+VIAG.id+"i",kind:"viagem",viagem:JSON.parse(JSON.stringify(VIAG))});salvarViag();toast("Semana iniciada! Lance cada visita pelo botão do Início.",3500)}
   else{if(+r.odo<+VIAG.inicio.odo){er.textContent="O odômetro final está menor que o inicial ("+VIAG.inicio.odo+").";return}
     const fim=Object.assign({},VIAG,{fim:pt});await IDB.put({id:"q"+VIAG.id+"f",kind:"viagem",viagem:JSON.parse(JSON.stringify(fim))});
@@ -900,6 +905,10 @@ function bind(){
   on("#vgFoto","change",async e=>{const f=e.target.files[0];if(!f)return;lerVg();if(Date.now()-(f.lastModified||Date.now())>6*3600e3){toast("Tire a foto do painel agora.",4000);return}try{const big=await comprimir(f,1400,.72),mini=await comprimir(f,150,.55);vgRasc.foto={b64:big.split(",")[1],mini};render()}catch(_){toast("Não consegui ler a foto.")}});
   on("#vgFotoX","click",()=>{lerVg();vgRasc.foto=null;render()});
   on("#bVgOk","click",confirmarViagem);
+  on("#bVgDestAdd","click",addDestVg);
+  on("#vgDestAdd","keydown",e=>{if(e.key==="Enter"){e.preventDefault();addDestVg()}});
+  on("[data-drem]","click",e=>{lerVg();vgRasc.destinos.splice(+e.currentTarget.dataset.drem,1);lerVg();render()});
+  on("[data-dsub]","click",e=>{lerVg();const i=+e.currentTarget.dataset.dsub,d=vgRasc.destinos;[d[i-1],d[i]]=[d[i],d[i-1]];lerVg();render()});
   on("[data-vg]","click",e=>{e.preventDefault();go({v:"viagem",id:e.currentTarget.dataset.vg})});
   on("#limpaV","click",e=>{e.preventDefault();filtro.vend="";render()});
   on("#bBase","click",async e=>{const b=e.currentTarget;b.disabled=true;b.textContent="Pegando localização…";try{const g=await gpsAgora();if(g.prec>200){toast("GPS impreciso ("+Math.round(g.prec)+" m). Tente de novo num lugar aberto.",4000);b.disabled=false;b.textContent="📍 Estou na minha base agora";return}
