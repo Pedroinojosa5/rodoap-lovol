@@ -129,7 +129,7 @@ async function enviarFila(){
 window.addEventListener("online",()=>{enviarFila();enviarRotas()});
 
 async function puxar(){
-  try{const desde=new Date(Date.now()-400*864e5).toISOString();const r=await call("dados",{desde});D={visitas:r.visitas||[],carteira:r.carteira||[],viagens:r.viagens||[],bases:r.bases||{},rotas:r.rotas||[]};{const pd=rotasPend();Object.values(pd).forEach(x=>{D.rotas=D.rotas.filter(y=>y.id!==x.id).concat([x])})}if(!VIAG&&S.quem){const ab=D.viagens.filter(v=>v.usuario===S.quem.usuario&&!v.fim).sort((x,y)=>String(y.inicio.em).localeCompare(String(x.inicio.em)))[0];if(ab&&Date.now()-new Date(ab.inicio.em)<4*864e5){VIAG=ab;salvarViag()}}salvarCache();render()}catch(e){}
+  try{const desde=new Date(Date.now()-400*864e5).toISOString();const r=await call("dados",{desde});D={visitas:r.visitas||[],carteira:r.carteira||[],viagens:r.viagens||[],bases:r.bases||{},rotas:r.rotas||[]};{const pd=rotasPend();Object.values(pd).forEach(x=>{D.rotas=D.rotas.filter(y=>y.id!==x.id).concat([x])})}if(!VIAG&&S.quem){const ab=D.viagens.filter(v=>v.usuario===S.quem.usuario&&!v.fim).sort((x,y)=>String(y.inicio.em).localeCompare(String(x.inicio.em)))[0];if(ab){VIAG=ab;salvarViag()}}salvarCache();render()}catch(e){}
 }
 
 /* ---------- login ---------- */
@@ -153,8 +153,8 @@ async function iniciar(){
 function go(n){nav=n;window.scrollTo(0,0);render()}
 window.__go=go;
 function navBar(){
-  const it=[["home","⌂","Início"],["carteira","☰","Carteira"],["nova","+","Visita"],["mapa","◉","Mapa"],["visitas","✓",VE_EQUIPE()?"Visitas":"Minhas"]];
-  if(VE_EQUIPE())it.push(["viagens","⛟","Viagens"]);
+  const it=[["home","⌂","Início"],["carteira","☰","Carteira"],["mapa","◉","Mapa"],["visitas","✓",VE_EQUIPE()?"Visitas":"Minhas"]];
+  if(VE_EQUIPE())it.push(["viagens","⛟","Semanas"]);
   if(EH_DIR())it.push(["importar","⇪","Importar"]);
   const n=$("#nav");n.style.display="flex";
   n.innerHTML=it.map(([k,i,l])=>`<button class="${k==="nova"?"plus":""} ${nav.v===k?"on":""}" data-k="${k}"><span class="i">${i}</span>${l}</button>`).join("");
@@ -206,7 +206,7 @@ function vHome(){
   return `${filaN?`<div class="pend">${filaN} visita${filaN>1?"s":""} guardada${filaN>1?"s":""} no celular esperando internet. <a href="#" id="reenviar">Enviar agora</a></div>`:""}
   ${cardViagem()}
   ${cardRotaHoje()}
-  <button class="btn ${VIAG?"pri":""} big" id="bNova">+ Registrar visita</button>
+  ${rascunho?`<button class="btn pri big" data-go="nova">Continuar a visita em andamento</button>`:bloqueioVisita()?"":`<button class="btn pri big" id="bNova">+ Lançar visita</button>`}
   <div style="height:12px"></div>
   ${(()=>{const u=S.quem.usuario,hj=contaVis(D.visitas,u,inicioPer("hoje")),sm=contaVis(D.visitas,u,inicioPer("semana")),ms=contaVis(D.visitas,u,inicioPer("mes")),dia=new Date().getDay(),util=dia>0&&dia<6;
     const falta=Math.max(0,META_SEMANA-sm),rest=uteisRestantes();
@@ -287,6 +287,7 @@ function vNovoCliente(){
 
 /* ---------- nova visita ---------- */
 function novaVisita(cid){
+  const bl=bloqueioVisita();if(bl){toast(bl,4000);go({v:"home"});return}
   rascunho={id:"v"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),clienteId:cid||"",checkin:new Date().toISOString(),gps:null,gpsSt:"wait",gpsMsg:"Pegando sua localização…",fotos:[],resumo:"",modelos:[],temperatura:"",proximo:"",retorno:""};
   go({v:"nova"});pegarGps();
 }
@@ -347,15 +348,19 @@ async function concluir(){
 function cardViagem(){
   const base=D.bases[S.quem.usuario];
   const bTxt=base?"":`<div class="pend">Defina a sua <b>base</b> (casa ou filial de onde você sai). Toque no botão quando estiver lá. <button class="btn" id="bBase" style="margin-top:6px;width:100%">📍 Estou na minha base agora</button></div>`;
-  if(!VIAG){if(precisaRota())return bTxt+`<div class="card" style="border-left:5px solid var(--bad)"><h3>🗓 Monte a rota antes de sair</h3><p class="sub" style="margin:0 0 8px">A viagem só começa depois de traçar o trajeto da semana: cidades na ordem e dias da viagem. O app já escolhe os clientes no caminho.</p><button class="btn pri" data-go="rota" style="width:100%">Montar rota da semana</button></div>`;
-    return bTxt+`<button class="btn dark big" id="bViagIni">🚗 Iniciar viagem</button><div style="height:10px"></div>`}
+  if(!VIAG){if(precisaRota())return bTxt+`<div class="card" style="border-left:5px solid var(--bad)"><h3>🗓 Monte a rota antes de sair</h3><p class="sub" style="margin:0 0 8px">A semana só começa depois de traçar o trajeto: cidades na ordem e dias da viagem. O app já escolhe os clientes no caminho.</p><button class="btn pri" data-go="rota" style="width:100%">Montar rota da semana</button></div>`;
+    return bTxt+`<button class="btn dark big" id="bViagIni">🚗 Iniciar semana</button><p class="sub" style="margin:6px 0 10px">Na saída de casa: odômetro inicial e foto do painel. Só depois disso dá para lançar visitas.</p>`}
+  if(semanaPendente())return bTxt+`<div class="card" style="border-left:5px solid var(--bad)"><h3>⛔ Semana passada não finalizada</h3><p style="margin:4px 0">Você iniciou a semana em ${dataBR(VIAG.inicio.em)} (odômetro ${Number(VIAG.inicio.odo).toLocaleString("pt-BR")} km) e não informou o odômetro final.</p><p class="sub" style="margin:0 0 8px">Para começar a nova semana e lançar visitas, finalize a anterior com o odômetro e a foto do painel. Isso aparece para a diretoria.</p><button class="btn pri big" id="bViagFim">Finalizar semana passada</button></div>`;
   const vs=visDaViagem(VIAG);
-  return bTxt+`<div class="card" style="border-left:5px solid var(--ok)"><h3>🚗 Viagem em andamento</h3>
+  return bTxt+`<div class="card" style="border-left:5px solid var(--ok)"><h3>🚗 Semana em andamento</h3>
    <p style="margin:4px 0">Saída ${dataBR(VIAG.inicio.em)} às ${horaBR(VIAG.inicio.em)} · odômetro ${Number(VIAG.inicio.odo).toLocaleString("pt-BR")} km${VIAG.destino?` · destino: <b>${esc(VIAG.destino)}</b>`:""}</p>
-   <p style="margin:4px 0"><b>${vs.length}</b> visita${vs.length===1?"":"s"} nesta viagem · ~${km(kmGps(VIAG))} pelo GPS até a última visita · ${durH(VIAG.inicio.em,new Date())} na estrada</p>
-   <button class="btn" id="bViagFim" style="width:100%;margin-top:6px">Encerrar viagem (chegada)</button></div>`;
+   <p style="margin:4px 0"><b>${vs.length}</b> visita${vs.length===1?"":"s"} nesta semana · ~${km(kmGps(VIAG))} pelo GPS até a última visita · ${durH(VIAG.inicio.em,new Date())} na estrada</p>
+   <button class="btn" id="bViagFim" style="width:100%;margin-top:6px">🏁 Finalizar semana (odômetro final)</button></div>`;
 }
 let vgRasc=null;
+const ehVend=()=>S.quem&&S.quem.perfil==="vendedor";
+function semanaPendente(){return VIAG&&!VIAG.fim&&isoD(new Date(VIAG.inicio.em))<semanaDe(0)}
+function bloqueioVisita(){if(!ehVend())return "";if(semanaPendente())return "Finalize a semana passada (odômetro final) antes de lançar visitas.";if(!VIAG)return "Inicie a semana (odômetro inicial) antes de lançar visitas.";return ""}
 // vendedor só inicia viagem com a rota da semana traçada (trajeto montado)
 function precisaRota(){if(!S.quem||S.quem.perfil!=="vendedor")return false;const r=minhaRota(semanaDe(0));return !(r&&r.trajeto&&(r.trajeto.paradas||[]).length&&r.dias.some(d=>d.clientes.length))}
 function rotaDaViagem(vg){const d=new Date(vg.inicio.em);d.setHours(12,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return minhaRota(isoD(d),vg.usuario)}
@@ -364,14 +369,14 @@ function foraDaBaseKm(vg){const b=D.bases[vg.usuario];return b&&vg.fim&&vg.fim.g
 function vViagemForm(k){
   const r=vgRasc;if(!r)return vHome();
   const ini=k==="inicio";
-  return `<button class="back" data-go="home">‹ Voltar</button><h2>${ini?"Iniciar viagem":"Encerrar viagem"}</h2>
+  return `<button class="back" data-go="home">‹ Voltar</button><h2>${ini?"Iniciar semana":"Finalizar semana"}</h2>
   <div class="card"><h3>Localização</h3><div class="gps ${r.gpsSt}">${r.gpsSt==="ok"?`📍 Registrada às ${horaBR(r.em)} (precisão ~${Math.round(r.gps.prec)} m)`:esc(r.gpsMsg)}</div>${r.gpsSt==="err"?`<button class="btn" id="bVgGps" style="margin-top:8px">Tentar de novo</button>`:""}
   ${(()=>{const b=D.bases[S.quem.usuario];return b&&r.gps?`<p class="sub" style="margin:6px 0 0">Você está a ${km(distKm(b,r.gps))} da sua base.</p>`:""})()}</div>
   <div class="card"><h3>Odômetro do carro *</h3><input id="vgOdo" type="number" inputmode="numeric" placeholder="km no painel" value="${esc(r.odo)}">
    ${!ini&&VIAG?`<p class="sub" style="margin:6px 0 0">Saída: ${Number(VIAG.inicio.odo).toLocaleString("pt-BR")} km</p>`:""}
    <label>Foto do painel (odômetro) *</label><div class="fotos">${r.foto?`<img src="${r.foto.mini}" id="vgFotoX">`:`<label class="add">＋<input type="file" accept="image/*" capture="environment" id="vgFoto" style="display:none"></label>`}</div></div>
-  ${ini?`<div class="card"><label style="margin-top:0">Destino / roteiro do dia</label><input id="vgDest" placeholder="Ex.: Feira de Santana e Conceição do Jacuípe" value="${esc(r.destino||"")}"></div>`:""}
-  <div class="err" id="vgErr"></div><button class="btn pri big" id="bVgOk">${ini?"Sair agora":"Encerrar viagem"}</button>`;
+  ${ini?`<div class="card"><label style="margin-top:0">Destino da semana</label><input id="vgDest" placeholder="Ex.: Feira de Santana → Jacobina" value="${esc(r.destino||(()=>{const rt=minhaRota(semanaDe(0));return rt&&rt.trajeto&&rt.trajeto.paradas?rt.trajeto.paradas.map(p=>p.cidade).join(" → "):""})())}"><p class="sub" style="margin:6px 0 0">Vem da rota da semana. Ajuste só se precisar.</p></div>`:""}
+  <div class="err" id="vgErr"></div><button class="btn pri big" id="bVgOk">${ini?"Iniciar semana":"Finalizar semana"}</button>`;
 }
 function abrirViagemForm(k){vgRasc={k,em:new Date().toISOString(),gps:null,gpsSt:"wait",gpsMsg:"Pegando sua localização…",odo:"",foto:null,destino:""};go({v:k==="inicio"?"viagemIni":"viagemFim"});gpsViag()}
 function gpsViag(){gpsAgora().then(g=>{if(!vgRasc)return;vgRasc.gps=g;vgRasc.em=new Date().toISOString();vgRasc.gpsSt="ok";lerVg();render()}).catch(e=>{if(!vgRasc)return;vgRasc.gpsSt="err";vgRasc.gpsMsg=e.message;lerVg();render()})}
@@ -380,14 +385,15 @@ async function confirmarViagem(){
   lerVg();const r=vgRasc,er=$("#vgErr");const f=[];if(!r.gps)f.push("localização");if(!(+r.odo>0))f.push("odômetro");if(!r.foto)f.push("foto do painel");
   if(f.length){er.textContent="Falta: "+f.join(", ")+".";return}
   const pt={em:r.em,gps:r.gps,odo:+r.odo,foto:{b64:r.foto.b64,mini:r.foto.mini}};
-  if(r.k==="inicio"&&precisaRota()){er.textContent="Monte a rota da semana antes de iniciar a viagem.";return}
-  if(r.k==="fim"){const b=D.bases[S.quem.usuario];if(b){const dk=distKm(b,r.gps);if(dk>25&&!confirm(`Você está a ${Math.round(dk)} km da sua base. A viagem deve terminar em casa. Encerrar aqui mesmo assim? (vai aparecer para a diretoria)`))return}}
+  if(r.k==="inicio"&&precisaRota()){er.textContent="Monte a rota da semana antes de iniciar a semana.";return}
+  if(r.k==="inicio"&&VIAG){er.textContent="Finalize a semana anterior antes de iniciar uma nova.";return}
+  if(r.k==="fim"){const b=D.bases[S.quem.usuario];if(b){const dk=distKm(b,r.gps);if(dk>25&&!confirm(`Você está a ${Math.round(dk)} km da sua base. A semana deve terminar em casa. Finalizar aqui mesmo assim? (vai aparecer para a diretoria)`))return}}
   if(r.k==="inicio"){const rt=minhaRota(semanaDe(0));if(!r.destino&&rt&&rt.trajeto&&rt.trajeto.paradas)r.destino=rt.trajeto.paradas.map(p=>p.cidade).join(" → ");
     VIAG={id:"g"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),usuario:S.quem.usuario,inicio:pt,destino:(r.destino||"").trim()};
-    await IDB.put({id:"q"+VIAG.id+"i",kind:"viagem",viagem:JSON.parse(JSON.stringify(VIAG))});salvarViag();toast("Boa viagem! Registre cada visita no caminho.",3500)}
-  else{if(+r.odo<+VIAG.inicio.odo){er.textContent="O odômetro da chegada está menor que o da saída ("+VIAG.inicio.odo+").";return}
+    await IDB.put({id:"q"+VIAG.id+"i",kind:"viagem",viagem:JSON.parse(JSON.stringify(VIAG))});salvarViag();toast("Semana iniciada! Lance cada visita pelo botão do Início.",3500)}
+  else{if(+r.odo<+VIAG.inicio.odo){er.textContent="O odômetro final está menor que o inicial ("+VIAG.inicio.odo+").";return}
     const fim=Object.assign({},VIAG,{fim:pt});await IDB.put({id:"q"+VIAG.id+"f",kind:"viagem",viagem:JSON.parse(JSON.stringify(fim))});
-    const kmo=+r.odo-(+VIAG.inicio.odo),n=visDaViagem(VIAG).length;VIAG=null;salvarViag();toast(`Viagem encerrada: ${kmo} km · ${n} visita${n===1?"":"s"}.`,4000)}
+    const kmo=+r.odo-(+VIAG.inicio.odo),n=visDaViagem(VIAG).length;VIAG=null;salvarViag();toast(`Semana finalizada: ${kmo} km · ${n} visita${n===1?"":"s"}.`,4000)}
   vgRasc=null;await contarFila();go({v:"home"});enviarFila();
 }
 function resumoViagens(lista){const fech=lista.filter(v=>v.fim);const ko=fech.reduce((a,v)=>a+kmOdo(v),0),kg=fech.reduce((a,v)=>a+kmGps(v),0),nv=fech.reduce((a,v)=>a+visDaViagem(v).length,0);return{n:lista.length,f:fech.length,ko,kg,nv}}
