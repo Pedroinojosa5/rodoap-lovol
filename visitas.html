@@ -246,6 +246,9 @@ function vCliente(id){
   <p>${c.contato?esc(c.contato)+"<br>":""}${c.telefone?`<a href="tel:${esc(c.telefone.replace(/[^\d+]/g,""))}">${esc(c.telefone)}</a> · <a href="https://wa.me/55${esc(c.telefone.replace(/\D/g,"").replace(/^55/,""))}" target="_blank">WhatsApp</a><br>`:""}${c.email?esc(c.email):""}</p>
   ${VE_EQUIPE()?`<p class="sub">Vendedor: <b>${esc(nomeVend(c.vendedor))}</b></p>`:""}
   ${c.lat?`<p><a href="https://maps.google.com/?q=${c.lat},${c.lng}" target="_blank">Ver no mapa</a></p>`:""}
+  <div style="margin:10px 0"><b style="font-size:13px">Sua classificação deste cliente</b> <span class="sub">(ajude a acertar a prioridade)</span>
+  <div class="chips" style="margin-top:6px">${["A","B","C"].map(k=>`<button class="chip" data-prio="${c.id}|${k}" aria-pressed="${String(c.prioridade||"").toUpperCase()===k}" style="${String(c.prioridade||"").toUpperCase()===k?`background:${PRIO_COR[k]};border-color:${PRIO_COR[k]}`:""}"><b>${k}</b> ${{A:"compra forte",B:"médio",C:"pequeno"}[k]}</button>`).join("")}</div>
+  ${c.prioridadePor?`<div class="sub" style="margin-top:4px">Classificado por ${esc(nomeVend(c.prioridadePor))}</div>`:""}</div>
   <button class="btn pri big" data-visitar="${c.id}">Visitar agora</button></div>
   <h3>Histórico de visitas (${vs.length})</h3><div class="card list">${vs.map(itVisita).join("")||`<p class="sub">Nenhuma visita ainda.</p>`}</div>`;
 }
@@ -793,6 +796,10 @@ function bindMapaRota(on){
   on("#rtBase","change",e=>mudarRota(tSem(),r=>{r.trajeto=r.trajeto||{};r.trajeto.daBase=e.target.checked;delete r.trajeto.km}));
   on("#rtVolta","change",e=>mudarRota(tSem(),r=>{r.trajeto=r.trajeto||{};r.trajeto.volta=e.target.checked;delete r.trajeto.km}));
   on("#bMontarRota","click",()=>montarPelaRota());
+  on("[data-prio]","click",async e=>{const [id,k]=e.currentTarget.dataset.prio.split("|");const c=cliDe(id);if(!c)return;const ant=c.prioridade;
+    c.prioridade=k;c.prioridadePor=S.quem.usuario;salvarCache();render();
+    try{const r=await call("cliente",{cliente:{id:c.id,nome:c.nome,prioridade:k,prioridadePor:S.quem.usuario}});Object.assign(c,r.cliente);salvarCache();toast("Classificado como "+k+" ✓")}
+    catch(err){c.prioridade=ant;salvarCache();render();toast((err&&err.msg)||"Sem internet. Tente de novo.",3500)}});
   on("[data-rmais]","click",e=>{rotaMais[+e.currentTarget.dataset.rmais]=1;render()});
   on("[data-rlimpa]","click",e=>{const i=+e.currentTarget.dataset.rlimpa;if(!confirm("Limpar a cidade e os clientes deste dia?"))return;mudarRota(semanaDe(rotaOff),r=>Object.assign(r.dias[i],{cidade:"",uf:"",lat:null,lng:null,clientes:[]}))});
 }
