@@ -585,6 +585,8 @@ async function montarMapa(){
   else if(pts.length)map.fitBounds(L.latLngBounds(pts.map(o=>[o.p.lat,o.p.lng])).pad(.08),{maxZoom:11});
   else map.setView([-10.5,-38.8],6);
   ajusta();
+  {const uRota=mapaF.vend&&mapaF.vend!=="-"?mapaF.vend:S.quem.usuario;const rr=minhaRota(semanaDe(0),uRota)||minhaRota(semanaDe(1),uRota);
+   if(rr&&rr.trajeto&&rr.trajeto.geom&&rr.trajeto.geom.length>1){L.polyline(rr.trajeto.geom,{color:"#1f2326",weight:7,opacity:.35,interactive:false}).addTo(map);L.polyline(rr.trajeto.geom,{color:"#ffc102",weight:4,opacity:.95,interactive:false}).addTo(map)}}
   if(meuPonto)L.circleMarker([meuPonto.lat,meuPonto.lng],{radius:9,color:"#fff",weight:3,fillColor:"#1a73e8",fillOpacity:1}).addTo(map).bindPopup("Você está aqui");
   // regiões com mais clientes
   const g={};pts.forEach(o=>{const k=(o.c.uf||"")+"|"+norm(o.c.cidade);const s=g[k]=g[k]||{n:0,a:0,nunca:0,la:0,ln:0,nome:o.c.cidade,uf:o.c.uf};s.n++;if(ehProsp(o.c)&&String(o.c.prioridade).toUpperCase()==="A")s.a++;if(!uv[o.c.id])s.nunca++;s.la+=o.p.lat;s.ln+=o.p.lng});
@@ -622,22 +624,25 @@ function rotaNova(sem){return{id:S.quem.usuario+"|"+sem,usuario:S.quem.usuario,s
 function idsNaRota(){const o={};[semanaDe(0),semanaDe(1)].forEach(s=>{const r=minhaRota(s);if(r)r.dias.forEach(d=>d.clientes.forEach(id=>o[id]=1))});return o}
 let rotaOff=0, rotaVer="", rotaMais={}, rotaSt="";
 const ufsRegiao=()=>{const r=S.quem&&S.quem.regiao;return EH_DIR()||!r?["BA","SE","AL","PE","PB","RN","PI"]:r==="ba"?["BA"]:["PE","AL","SE"]};
+function pontua(c,lv,data){
+  let s=0;const why=[];
+  if(lv&&lv.retorno&&lv.retorno<=data){s+=100;why.push("retorno marcado")}
+  if(c.origem==="licitacao"||c.licitacao){s+=60;why.push("licitação")}
+  const t=lv&&lv.temperatura;if(t==="quente"){s+=50;why.push("quente")}else if(t==="morno")s+=15;else if(t==="frio")s-=30;
+  if(lv&&/sem interesse/i.test(lv.proximo||""))s-=60;
+  const pr=String(c.prioridade||"").toUpperCase();
+  if(ehProsp(c)&&pr){s+=({A:45,B:20,C:5}[pr]||0);why.push("prospect "+pr)}else if(!ehProsp(c)){s+=25;why.push("cliente")}
+  if(!lv){s+=30;why.push("nunca visitado")}else{const dd=diasDesde(lv.checkin);if(dd<14)s-=80;else s+=Math.min(dd,120)/3;if(dd>=45)why.push(dd+" dias sem visita")}
+  return{s,why};
+}
 function sugestoes(dia,ex){
   if(!dia.lat)return[];
   const uv=ultVis(),c0={lat:dia.lat,lng:dia.lng};
   const calc=raio=>D.carteira.filter(c=>!ex[c.id]).map(c=>{const p=posCli(c);if(!p)return null;const km=distKm(c0,p)*FATOR_ESTRADA;if(km>raio)return null;
-    let s=0;const why=[];const lv=uv[c.id];
-    if(lv&&lv.retorno&&lv.retorno<=dia.data){s+=100;why.push("retorno marcado")}
-    if(c.origem==="licitacao"||c.licitacao){s+=60;why.push("licitação")}
-    const t=lv&&lv.temperatura;if(t==="quente"){s+=50;why.push("quente")}else if(t==="morno")s+=15;else if(t==="frio")s-=30;
-    if(lv&&/sem interesse/i.test(lv.proximo||""))s-=60;
-    const pr=String(c.prioridade||"").toUpperCase();
-    if(ehProsp(c)&&pr){s+=({A:45,B:20,C:5}[pr]||0);why.push("prospect "+pr)}else if(!ehProsp(c)){s+=25;why.push("cliente")}
-    if(!lv){s+=30;why.push("nunca visitado")}else{const dd=diasDesde(lv.checkin);if(dd<14)s-=80;else s+=Math.min(dd,120)/3;if(dd>=45)why.push(dd+" dias sem visita")}
-    s-=km*.5;return{c,km,s,why}}).filter(Boolean).sort((a,b)=>b.s-a.s);
+    const o=pontua(c,uv[c.id],dia.data);o.s-=km*.5;return{c,km,s:o.s,why:o.why}}).filter(Boolean).sort((a,b)=>b.s-a.s);
   let l=calc(RAIO_KM);if(l.length<META_DIA)l=calc(RAIO_KM*2);return l;
 }
-function ordenarDia(dia){const l=dia.clientes.map(cliDe).filter(Boolean).map(c=>({c,p:posCli(c)})).filter(o=>o.p);const out=[];let cur=dia.lat?{lat:dia.lat,lng:dia.lng}:(l[0]&&l[0].p);
+function ordenarDia(dia){if(dia.seq)return dia.clientes.map(cliDe).filter(Boolean).map(c=>({c,p:posCli(c)})).filter(o=>o.p);const l=dia.clientes.map(cliDe).filter(Boolean).map(c=>({c,p:posCli(c)})).filter(o=>o.p);const out=[];let cur=dia.lat?{lat:dia.lat,lng:dia.lng}:(l[0]&&l[0].p);
   while(l.length){let bi=0,bd=1e9;l.forEach((o,i)=>{const d=distKm(cur,o.p);if(d<bd){bd=d;bi=i}});const o=l.splice(bi,1)[0];out.push(o);cur=o.p}return out}
 function urlRotaDia(dia){const o=ordenarDia(dia);if(!o.length)return"";const f=o=>{const p=o.p;return p.aprox?encodeURIComponent([o.c.nome,o.c.cidade,o.c.uf].join(" ")):p.lat.toFixed(5)+","+p.lng.toFixed(5)};
   const dest=o[o.length-1],way=o.slice(0,-1);return "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+f(dest)+(way.length?"&waypoints="+way.map(f).join("%7C"):"")}
@@ -666,19 +671,80 @@ function vRota(){
   if(outro&&!r)return head+`<div class="card"><p class="sub">${esc(nomeVend(rotaVer))} ainda não montou a rota desta semana.</p></div>`+(VE_EQUIPE()?resumoRotasEquipe(sem):"");
   const usados={};r.dias.forEach(d=>d.clientes.forEach(id=>usados[id]=1));
   const hoje=isoD(new Date());
-  return head+(outro?"":`<p class="sub">Escolha a cidade de cada dia. O app sugere ${META_DIA} clientes por dia (você pode trocar). <span id="rotaSt" style="font-weight:600">${stRota()}</span></p>`)+
+  return head+(outro?(r.trajeto&&r.trajeto.paradas&&r.trajeto.paradas.length?`<div class="card"><h3>🛣 Trajeto</h3><p style="margin:0">${r.trajeto.paradas.map(p=>esc(p.cidade)).join(" → ")}${r.trajeto.km?` · ${r.trajeto.km} km`:""}</p></div>`:""):`<p class="sub"><span id="rotaSt" style="font-weight:600">${stRota()}</span></p>`+cardTrajeto(r)+`<p class="sub">Abaixo, os clientes de cada dia. Dá para trocar: ✕ tira, + põe. Se preferir, digite a cidade direto no dia.</p>`)+
   `<datalist id="dlMun">${Object.keys(MUN).filter(k=>ufs.includes(k.slice(0,2))).map(k=>`<option value="${esc(MUN[k][2])}/${k.slice(0,2)}">`).join("")}</datalist>`+
   r.dias.map((d,i)=>{
     const sel=d.clientes.map(cliDe).filter(Boolean);
     const sug=outro||!d.lat?[]:sugestoes(d,usados).slice(0,rotaMais[i]?12:5);
     const uv=ultVis(),feito=id=>D.visitas.some(v=>v.clienteId===id&&v.usuario===r.usuario&&String(v.checkin).slice(0,10)>=d.data&&String(v.checkin).slice(0,10)<=dias[4]);
     const url=urlRotaDia(d);
-    return `<div class="card" style="${d.data===hoje?"border:2px solid var(--brand)":""}"><div class="vis"><div class="h"><h3 style="margin:0">${NOME_DIA[i]} ${dataBR(d.data).slice(0,5)}${d.data===hoje?" · hoje":""}</h3><span class="tag">${sel.length} de ${META_DIA}</span></div></div>
+    return `<div class="card" style="${d.data===hoje?"border:2px solid var(--brand)":""}"><div class="vis"><div class="h"><h3 style="margin:0">${NOME_DIA[i]} ${dataBR(d.data).slice(0,5)}${d.data===hoje?" · hoje":""}</h3><span class="tag">${sel.length} de ${META_DIA}</span></div>${d.seq&&sel.length?`<div class="sub">na ordem do caminho</div>`:""}</div>
     ${outro?`<p><b>${esc(d.cidade?d.cidade+"/"+d.uf:"—")}</b></p>`:`<div class="row" style="margin:8px 0"><input list="dlMun" data-rcid="${i}" placeholder="Cidade onde vai estar" value="${d.cidade?esc(d.cidade+"/"+d.uf):""}">${i>0&&r.dias[i-1].cidade&&!d.cidade?`<button class="btn" data-rigual="${i}" style="flex:0 0 auto">= ${NOME_DIA[i-1]}</button>`:""}</div>`}
     ${sel.length?`<div class="list">${sel.map(c=>`<div class="it"><span style="width:12px;height:12px;border-radius:50%;background:${corCli(c)};flex:0 0 12px"></span><div class="m" data-cli="${c.id}"><b>${feito(c.id)?"✓ ":""}${esc(c.nome)}</b><div class="s">${esc([c.cidade,c.uf].filter(Boolean).join("/"))}${c.segmento?" · "+esc(c.segmento):""}</div></div>${outro?"":`<button class="btn" style="padding:4px 10px" data-rtira="${i}|${c.id}" aria-label="Tirar da rota">✕</button>`}</div>`).join("")}</div>`:""}
     ${url?`<a class="btn ${d.data===hoje?"pri":""}" style="display:block;text-align:center;text-decoration:none;margin-top:8px" href="${esc(url)}" target="_blank" rel="noopener">🧭 Abrir rota do dia no Google Maps</a>`:""}
     ${sug.length?`<p class="sub" style="margin:12px 0 4px"><b>Sugestões perto de ${esc(d.cidade)}</b> · toque em + para pôr na rota</p><div class="list">${sug.map(o=>`<div class="it"><span style="width:12px;height:12px;border-radius:50%;background:${corCli(o.c)};flex:0 0 12px"></span><div class="m" data-cli="${o.c.id}"><b>${esc(o.c.nome)}</b><div class="s">${Math.round(o.km)} km · ${esc(o.why.join(" · "))}</div></div><button class="btn pri" style="padding:4px 12px" data-radd="${i}|${o.c.id}" aria-label="Pôr na rota">+</button></div>`).join("")}</div>${rotaMais[i]?"":`<button class="back" data-rmais="${i}" style="margin-top:6px">Ver mais sugestões</button>`}`:(d.lat&&!outro?`<p class="sub">Sem mais clientes da sua carteira perto de ${esc(d.cidade)}.</p>`:"")}
     ${!outro&&d.cidade?`<button class="back" data-rlimpa="${i}" style="margin-top:8px;color:var(--muted)">Limpar este dia</button>`:""}</div>`}).join("")+(VE_EQUIPE()?resumoRotasEquipe(sem):"");
+}
+/* trajeto da semana: o vendedor diz as cidades, o app traça o caminho e escolhe quem está nele */
+const CORREDOR_KM=25;
+let rotaCalc=false;
+async function rotaGeom(pts){
+  try{const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),10000);
+    const u="https://router.project-osrm.org/route/v1/driving/"+pts.map(p=>(+p.lng).toFixed(5)+","+(+p.lat).toFixed(5)).join(";")+"?overview=simplified&geometries=geojson";
+    const r=await (await fetch(u,{signal:ctl.signal})).json();clearTimeout(tm);if(r.code!=="Ok"||!r.routes||!r.routes[0])throw 0;
+    let g=r.routes[0].geometry.coordinates.map(c=>[+c[1].toFixed(4),+c[0].toFixed(4)]);
+    if(g.length>350){const k=Math.ceil(g.length/350);g=g.filter((_,i)=>i%k===0||i===g.length-1)}
+    return{geom:g,km:r.routes[0].distance/1000,h:r.routes[0].duration/3600,estrada:true}}
+  catch(e){const g=pts.map(p=>[+p.lat,+p.lng]);let k=0;for(let i=1;i<pts.length;i++)k+=distKm(pts[i-1],pts[i]);return{geom:g,km:k*FATOR_ESTRADA,h:k*FATOR_ESTRADA/65,estrada:false}}
+}
+function projRota(geom,p){
+  if(geom.length===1)return{off:distKm({lat:geom[0][0],lng:geom[0][1]},p),along:0};
+  let best=1e9,al=0,acc=0;
+  for(let i=1;i<geom.length;i++){const a0=geom[i-1],b0=geom[i];const kx=111.32*Math.cos(a0[0]*Math.PI/180),ky=110.57;
+    const bx=(b0[1]-a0[1])*kx,by=(b0[0]-a0[0])*ky,px=(p.lng-a0[1])*kx,py=(p.lat-a0[0])*ky,L2=bx*bx+by*by;
+    let t=L2?(px*bx+py*by)/L2:0;t=Math.max(0,Math.min(1,t));const dx=px-t*bx,dy=py-t*by,d=Math.sqrt(dx*dx+dy*dy),seg=Math.sqrt(L2);
+    if(d<best){best=d;al=acc+t*seg}acc+=seg}
+  return{off:best,along:al};
+}
+function pontosTrajeto(t){const b=D.bases&&D.bases[S.quem.usuario];const par=(t.paradas||[]);
+  return [...(t.daBase!==false&&b?[{lat:b.lat,lng:b.lng,base:1}]:[]),...par,...(t.volta!==false&&b&&par.length?[{lat:b.lat,lng:b.lng,base:1}]:[])]}
+function urlTrajeto(t){const pts=pontosTrajeto(t);if(!pts.length)return"";return "https://www.google.com/maps/dir/"+pts.map(p=>p.base?(+p.lat).toFixed(5)+","+(+p.lng).toFixed(5):encodeURIComponent(p.cidade+" "+p.uf)).join("/")}
+function diasViagem(r,t){const hoje=isoD(new Date());return [0,1,2,3,4].filter(i=>(t.dias||[1,1,1,1,1])[i]&&r.dias[i].data>=hoje)}
+async function montarPelaRota(){
+  const sem=semanaDe(rotaOff),r=copiaRota(minhaRota(sem)||rotaNova(sem)),t=r.trajeto||{};
+  if(!(t.paradas||[]).length){toast("Coloque pelo menos uma cidade no trajeto.",3500);return}
+  const di=diasViagem(r,t);if(!di.length){toast("Escolha os dias da viagem (de hoje em diante).",3500);return}
+  if(di.some(i=>r.dias[i].clientes.length)&&!confirm("Montar de novo? Os clientes dos dias de viagem serão trocados pelas sugestões do trajeto."))return;
+  rotaCalc=true;render();
+  let pts=pontosTrajeto(t);if(pts.length===1)pts=[pts[0],pts[0]];
+  const g=await rotaGeom(pts);
+  const uv=ultVis(),data0=r.dias[di[0]].data;
+  const cand=D.carteira.map(c=>{const p=posCli(c);if(!p)return null;const pr=projRota(g.geom,p);if(pr.off>CORREDOR_KM)return null;
+    const o=pontua(c,uv[c.id],data0);return{c,p,off:pr.off,along:pr.along,s:o.s-pr.off*1.5,why:o.why}}).filter(Boolean).filter(o=>o.s>-20).sort((a,b)=>b.s-a.s);
+  // divide o caminho em trechos iguais, um por dia, e pega os melhores de cada trecho
+  const tot=Math.max(1,...cand.map(o=>o.along),g.geom.length>1?projRota(g.geom,{lat:g.geom[g.geom.length-1][0],lng:g.geom[g.geom.length-1][1]}).along:0);
+  const usados={};const porDia=di.map((_,k)=>{const ini=tot*k/di.length,fim=tot*(k+1)/di.length;
+    const l=cand.filter(o=>!usados[o.c.id]&&o.along>=ini&&(o.along<fim||k===di.length-1)).slice(0,META_DIA);l.forEach(o=>usados[o.c.id]=1);return l.sort((x,y)=>x.along-y.along)});
+  const moda=a=>{const k={};a.forEach(x=>k[x]=(k[x]||0)+1);return Object.keys(k).sort((x,y)=>k[y]-k[x])[0]||""};
+  di.forEach((i,k)=>{const grp=porDia[k],d=r.dias[i];
+    d.clientes=grp.map(o=>o.c.id);d.seq=true;
+    if(grp.length){d.lat=+(grp.reduce((a,o)=>a+o.p.lat,0)/grp.length).toFixed(4);d.lng=+(grp.reduce((a,o)=>a+o.p.lng,0)/grp.length).toFixed(4);
+      const cid=moda(grp.map(o=>o.c.cidade+"|"+o.c.uf)).split("|");d.cidade=cid[0]||"";d.uf=cid[1]||""}
+    else{const st=t.paradas[Math.min(t.paradas.length-1,k)];Object.assign(d,{cidade:st.cidade,uf:st.uf,lat:st.lat,lng:st.lng})}});
+  r.trajeto=Object.assign({},t,{geom:g.geom,km:Math.round(g.km),h:+g.h.toFixed(1),estrada:g.estrada,noCaminho:cand.length,montadoEm:new Date().toISOString()});
+  r.atualizadaEm=new Date().toISOString();guardarRotaLocal(r);agendarRota();rotaCalc=false;
+  toast(cand.length?`${porDia.reduce((a,l)=>a+l.length,0)} visitas sugeridas no caminho`:"Nenhum cliente perto desse caminho.",3500);render();
+}
+function cardTrajeto(r){
+  const t=r.trajeto||{},par=t.paradas||[],b=D.bases&&D.bases[S.quem.usuario],hoje=isoD(new Date());
+  return `<div class="card" style="border-left:5px solid var(--brand)"><h3>🛣 Trajeto da semana</h3>
+  <p class="sub" style="margin-top:0">Coloque as cidades por onde vai passar, na ordem. O app traça o caminho pela estrada e escolhe os clientes que ficam nele ou a até ${CORREDOR_KM} km, já divididos por dia.</p>
+  ${b?`<div class="row" style="margin:6px 0"><label style="margin:0;font-weight:500"><input type="checkbox" id="rtBase" style="width:auto" ${t.daBase!==false?"checked":""}> Saio da minha base</label><label style="margin:0;font-weight:500"><input type="checkbox" id="rtVolta" style="width:auto" ${t.volta!==false?"checked":""}> Volto para a base</label></div>`:`<p class="sub">Dica: marque sua base no Início para o trajeto sair de casa.</p>`}
+  ${par.length?`<div class="list">${par.map((p,i)=>`<div class="it"><b style="flex:0 0 22px">${i+1}.</b><div class="m"><b>${esc(p.cidade)}/${esc(p.uf)}</b></div><button class="btn" style="padding:4px 10px" data-rtdel="${i}" aria-label="Tirar cidade">✕</button></div>`).join("")}</div>`:""}
+  <input list="dlMun" id="rtAdd" placeholder="+ Cidade do trajeto" style="margin-top:8px">
+  <label>Dias da viagem</label><div class="chips">${r.dias.map((d,i)=>`<button class="chip" data-rtdia="${i}" aria-pressed="${(t.dias||[1,1,1,1,1])[i]&&d.data>=hoje?"true":"false"}" ${d.data<hoje?"disabled":""}>${NOME_DIA[i]}</button>`).join("")}</div>
+  <button class="btn pri big" id="bMontarRota" style="margin-top:12px" ${rotaCalc||!par.length?"disabled":""}>${rotaCalc?"Traçando o caminho…":"Montar rota pelo trajeto"}</button>
+  ${t.km?`<p class="sub" style="margin:8px 0 0">Caminho de <b>${t.km} km</b> (cerca de ${String(t.h).replace(".",",")} h de estrada${t.estrada?"":", distância aproximada"}) · ${t.noCaminho} clientes no caminho.</p><a href="${esc(urlTrajeto(t))}" target="_blank" rel="noopener">Ver o trajeto no Google Maps</a> · <a href="#" data-go="mapa">ver no mapa do app</a>`:""}</div>`;
 }
 function resumoRotasEquipe(sem){
   const vs=S.vend||[];if(!vs.length)return"";
@@ -710,11 +776,23 @@ function bindMapaRota(on){
     if(!k||!MUN[k]){toast("Escolha a cidade na lista que aparece.",3500);return}
     const mu=MUN[k];
     mudarRota(sem,r=>{const d=r.dias[i];const nova=d.uf!==k.slice(0,2)||norm(d.cidade)!==k.slice(3);Object.assign(d,{cidade:mu[2],uf:k.slice(0,2),lat:mu[0],lng:mu[1]});
-      if(nova){d.clientes=[];const us={};r.dias.forEach(x=>x.clientes.forEach(id=>us[id]=1));d.clientes=sugestoes(d,us).slice(0,META_DIA).map(o=>o.c.id)}})});
+      if(nova){d.seq=false;d.clientes=[];const us={};r.dias.forEach(x=>x.clientes.forEach(id=>us[id]=1));d.clientes=sugestoes(d,us).slice(0,META_DIA).map(o=>o.c.id)}})});
   on("[data-rigual]","click",e=>{const i=+e.currentTarget.dataset.rigual,sem=semanaDe(rotaOff);
     mudarRota(sem,r=>{const p=r.dias[i-1],d=r.dias[i];Object.assign(d,{cidade:p.cidade,uf:p.uf,lat:p.lat,lng:p.lng});const us={};r.dias.forEach(x=>x.clientes.forEach(id=>us[id]=1));d.clientes=sugestoes(d,us).slice(0,META_DIA).map(o=>o.c.id)})});
   on("[data-radd]","click",e=>{const [i,id]=e.currentTarget.dataset.radd.split("|");mudarRota(semanaDe(rotaOff),r=>{if(!r.dias[+i].clientes.includes(id))r.dias[+i].clientes.push(id)})});
   on("[data-rtira]","click",e=>{const [i,id]=e.currentTarget.dataset.rtira.split("|");mudarRota(semanaDe(rotaOff),r=>{r.dias[+i].clientes=r.dias[+i].clientes.filter(x=>x!==id)})});
+  const tSem=()=>semanaDe(rotaOff);
+  on("#rtAdd","change",e=>{const v=e.target.value.trim();e.target.value="";if(!v)return;const m=v.match(/^(.*)\/\s*([A-Za-z]{2})$/);let k=m?m[2].toUpperCase()+"|"+norm(m[1]):null;
+    if(!k||!MUN[k]){const ks=Object.keys(MUN).filter(x=>ufsRegiao().includes(x.slice(0,2))&&x.slice(3)===norm(v));k=ks[0]||null}
+    if(!k||!MUN[k]){toast("Escolha a cidade na lista que aparece.",3500);return}const mu=MUN[k];
+    {const rr=minhaRota(tSem()),pp=rr&&rr.trajeto&&rr.trajeto.paradas||[],ul=pp[pp.length-1];if(ul&&ul.uf===k.slice(0,2)&&norm(ul.cidade)===k.slice(3))return}
+    mudarRota(tSem(),r=>{r.trajeto=r.trajeto||{};r.trajeto.paradas=(r.trajeto.paradas||[]).concat([{cidade:mu[2],uf:k.slice(0,2),lat:mu[0],lng:mu[1]}]);delete r.trajeto.km});
+    setTimeout(()=>{const n=$("#rtAdd");if(n)n.focus()},50)});
+  on("[data-rtdel]","click",e=>{const i=+e.currentTarget.dataset.rtdel;mudarRota(tSem(),r=>{r.trajeto.paradas.splice(i,1);delete r.trajeto.km})});
+  on("[data-rtdia]","click",e=>{const i=+e.currentTarget.dataset.rtdia;mudarRota(tSem(),r=>{r.trajeto=r.trajeto||{};const ds=(r.trajeto.dias||[1,1,1,1,1]).slice();ds[i]=ds[i]?0:1;r.trajeto.dias=ds})});
+  on("#rtBase","change",e=>mudarRota(tSem(),r=>{r.trajeto=r.trajeto||{};r.trajeto.daBase=e.target.checked;delete r.trajeto.km}));
+  on("#rtVolta","change",e=>mudarRota(tSem(),r=>{r.trajeto=r.trajeto||{};r.trajeto.volta=e.target.checked;delete r.trajeto.km}));
+  on("#bMontarRota","click",()=>montarPelaRota());
   on("[data-rmais]","click",e=>{rotaMais[+e.currentTarget.dataset.rmais]=1;render()});
   on("[data-rlimpa]","click",e=>{const i=+e.currentTarget.dataset.rlimpa;if(!confirm("Limpar a cidade e os clientes deste dia?"))return;mudarRota(semanaDe(rotaOff),r=>Object.assign(r.dias[i],{cidade:"",uf:"",lat:null,lng:null,clientes:[]}))});
 }
