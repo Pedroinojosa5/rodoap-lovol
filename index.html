@@ -247,6 +247,7 @@ const IDB = (()=>{
 /* ---------- sessão ---------- */
 let SESSAO=null;
 try{ SESSAO=JSON.parse(localStorage.getItem("sessao")||"null"); }catch(_){}
+if(SESSAO&&SESSAO.perfil==="vendedor"){ try{localStorage.removeItem("sessao")}catch(_){ } location.replace("visitas.html"); }
 const MEC=()=>!!(SESSAO&&SESSAO.perfil==="mecanico");
 const DIR=()=>!!(SESSAO&&SESSAO.perfil==="diretoria");
 const SO_COM=()=>!!(SESSAO&&["assistente","gerente","financeiro"].includes(SESSAO.perfil)); // logins só do comercial
@@ -433,6 +434,7 @@ function telaLogin(){
     try{
       const r=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({acao:"login",usuario:document.getElementById("lu").value,senha:document.getElementById("ls").value})}).then(r=>r.json());
       if(!r.ok){ m.textContent=r.msg||"Não foi possível entrar."; m.className="note bad"; return; }
+      if(r.perfil==="vendedor"){ m.textContent="Seu acesso é pelo app de Visitas. Abrindo…"; m.className="note"; setTimeout(()=>location.href="visitas.html",900); return; }
       salvarSessao({token:r.token,usuario:r.usuario,nome:r.nome,estado:r.estado,admin:r.admin,perfil:r.perfil||""});
       await IDB.clear("docs"); location.reload();
     }catch(err){ m.textContent="Sem conexão com o servidor. Tente de novo."; m.className="note bad"; }
@@ -445,7 +447,7 @@ function sair(){ (async()=>{ const p=(await IDB.all("blobs")).length+(await IDB.
 
 /* ---------- ponte com o app ---------- */
 window.claude={ use: async n=>({db:DB_SHIM, assets:ASSETS_SHIM, user:USER_SHIM, downloads:DOWNLOADS_SHIM})[n]||null };
-const APP_VERSAO="2026-12-17i";
+const APP_VERSAO="2026-12-17j";
 /* ---------- endereço antigo: aviso de mudança ---------- */
 (function(){ if(location.hostname!=="pedroinojosa5.github.io") return;
   const NOVO="https://rodoapmaquinas.github.io/";
