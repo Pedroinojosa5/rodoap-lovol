@@ -173,7 +173,7 @@ const nomeVend=u=>{const x=(S.vend||[]).find(v=>v.usuario===u);return x?x.nome:(
 const cliDe=id=>D.carteira.find(c=>c.id===id);
 function ultimaVisita(cid){return D.visitas.filter(v=>v.clienteId===cid).sort((a,b)=>String(b.checkin).localeCompare(String(a.checkin)))[0]}
 function inicioPer(p){const d=new Date();d.setHours(0,0,0,0);if(p==="hoje")return d;if(p==="semana"){const k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return d}if(p==="mes"){d.setDate(1);return d}if(p==="30d"){d.setDate(d.getDate()-30);return d}return new Date(0)}
-const META_DIA=4, FATOR_ESTRADA=1.25;
+const META_SEMANA=20, META_DIA=META_SEMANA/5, FATOR_ESTRADA=1.25; // meta é semanal; META_DIA só serve para dividir a rota por dia
 function gpsAgora(){return new Promise((ok,er)=>{if(!navigator.geolocation)return er(new Error("Este celular não informa a localização."));navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude,prec:p.coords.accuracy}),e=>er(new Error(e.code===1?"Localização bloqueada. Libere a localização para este site nas configurações do celular.":"Não consegui pegar o GPS. Tente num lugar aberto.")),{enableHighAccuracy:true,timeout:25000,maximumAge:0})})}
 function visDaViagem(vg){const fim=vg.fim?new Date(vg.fim.em):new Date(8.64e15);return D.visitas.filter(v=>v.viagemId===vg.id||(v.usuario===vg.usuario&&!v.viagemId&&new Date(v.checkin)>=new Date(vg.inicio.em)&&new Date(v.checkin)<=fim)).sort((a,b)=>String(a.checkin).localeCompare(String(b.checkin)))}
 function kmGps(vg){const pts=[vg.inicio.gps,...visDaViagem(vg).map(v=>v.gps)];if(vg.fim)pts.push(vg.fim.gps);let k=0;for(let i=1;i<pts.length;i++)k+=distKm(pts[i-1],pts[i]);return k*FATOR_ESTRADA}
@@ -182,7 +182,9 @@ function rotaUrl(vg){const pts=[vg.inicio.gps,...visDaViagem(vg).map(v=>v.gps)];
 const km=n=>n==null?"—":Math.round(n).toLocaleString("pt-BR")+" km";
 const durH=(a,b)=>{const m=Math.round((new Date(b)-new Date(a))/6e4);return m<60?m+" min":Math.floor(m/60)+"h"+String(m%60).padStart(2,"0")};
 function diasUteis(ini,fim){let n=0;const d=new Date(ini);d.setHours(0,0,0,0);const f=new Date(fim);f.setHours(0,0,0,0);while(d<=f){const w=d.getDay();if(w>0&&w<6)n++;d.setDate(d.getDate()+1)}return n}
-function metaDe(per){const ini=per==="tudo"?null:inicioPer(per);if(!ini)return 0;return diasUteis(ini,new Date())*META_DIA}
+function metaDe(per){if(per==="semana")return META_SEMANA;if(per==="mes"){const a=inicioPer("mes"),b=new Date(a.getFullYear(),a.getMonth()+1,0);return Math.round(diasUteis(a,b)*META_SEMANA/5)}
+  if(per==="30d")return Math.round(diasUteis(inicioPer("30d"),new Date())*META_SEMANA/5);return 0}
+function uteisRestantes(){const d=new Date(),w=d.getDay();return w===0||w===6?0:6-w}
 const corPct=p=>p>=100?"var(--ok)":p>=75?"var(--warn)":"var(--bad)";
 function barra(n,meta){const p=meta?Math.round(n/meta*100):0;return `<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;height:10px;background:var(--bg);border-radius:6px;overflow:hidden"><div style="width:${Math.min(100,p)}%;height:100%;background:${corPct(p)}"></div></div><b style="color:${corPct(p)};min-width:42px;text-align:right">${p}%</b></div>`}
 function contaVis(lista,u,ini){return lista.filter(v=>v.usuario===u&&new Date(v.checkin)>=ini).length}
@@ -204,10 +206,11 @@ function vHome(){
   <button class="btn ${VIAG?"pri":""} big" id="bNova">+ Registrar visita</button>
   <div style="height:12px"></div>
   ${(()=>{const u=S.quem.usuario,hj=contaVis(D.visitas,u,inicioPer("hoje")),sm=contaVis(D.visitas,u,inicioPer("semana")),ms=contaVis(D.visitas,u,inicioPer("mes")),dia=new Date().getDay(),util=dia>0&&dia<6;
-    return `<div class="card"><h3>Minha meta · ${META_DIA} visitas por dia útil</h3>
-    <p style="margin:4px 0"><b>Hoje: ${hj} de ${util?META_DIA:0}</b>${util?(hj>=META_DIA?" ✓ meta do dia batida":` · faltam ${META_DIA-hj}`):" · fim de semana"}</p>${util?barra(hj,META_DIA):""}
-    <p style="margin:10px 0 4px">Semana: <b>${sm}</b> de ${metaDe("semana")} <span class="sub">(meta até hoje)</span></p>${barra(sm,metaDe("semana"))}
-    <p style="margin:10px 0 4px">Mês: <b>${ms}</b> de ${metaDe("mes")} <span class="sub">(meta até hoje)</span></p>${barra(ms,metaDe("mes"))}</div>`})()}
+    const falta=Math.max(0,META_SEMANA-sm),rest=uteisRestantes();
+    return `<div class="card"><h3>Minha meta · ${META_SEMANA} visitas por semana</h3>
+    <p style="margin:4px 0">Semana: <b>${sm} de ${META_SEMANA}</b>${falta?` · faltam <b>${falta}</b>${rest?` em ${rest} dia${rest>1?"s":""} ${rest>1?"úteis":"útil"} (≈ ${Math.ceil(falta/rest)} por dia)`:""}`:" ✓ meta da semana batida"}</p>${barra(sm,META_SEMANA)}
+    <p class="sub" style="margin:6px 0 0">Hoje: ${hj} visita${hj===1?"":"s"}. Dia de cidade grande compensa dia de estrada longa: o que vale é fechar a semana.</p>
+    <p style="margin:10px 0 4px">Mês: <b>${ms}</b> de ${metaDe("mes")}</p>${barra(ms,metaDe("mes"))}</div>`})()}
   <div class="kpis"><div class="kpi"><span class="n">${nS}</span><span class="l">visitas nesta semana${VE_EQUIPE()?" (equipe)":""}</span></div><div class="kpi"><span class="n">${nM}</span><span class="l">visitas no mês</span></div><div class="kpi"><span class="n">${D.carteira.length}</span><span class="l">clientes na ${VE_EQUIPE()?"carteira":"sua carteira"}</span></div></div>
   ${venc.length?`<div class="card"><h3>Retornos vencidos</h3><div class="list">${venc.map(itRetorno).join("")}</div></div>`:""}
   ${prox.length?`<div class="card"><h3>Próximos retornos</h3><div class="list">${prox.map(itRetorno).join("")}</div></div>`:""}
@@ -421,7 +424,7 @@ function statusEquipe(ini){
   const nomePer={hoje:"hoje",semana:"nesta semana",mes:"neste mês","30d":"nos últimos 30 dias",tudo:"no total"}[per];
   // grade da semana (seg–sex)
   const dias=[];for(let i=0;i<5;i++){const d=new Date(sem);d.setDate(d.getDate()+i);dias.push(d)}
-  const grade=`<div style="overflow:auto"><table><thead><tr><th>Vendedor</th>${dias.map(d=>`<th class="n">${["Seg","Ter","Qua","Qui","Sex"][dias.indexOf(d)]}<br><span style="font-weight:400">${d.getDate()}/${d.getMonth()+1}</span></th>`).join("")}<th class="n">Semana</th></tr></thead><tbody>${lin.map(x=>{let t=0;return `<tr><td>${esc(nomeVend(x.u))}</td>${dias.map(d=>{const f=new Date(d);f.setDate(f.getDate()+1);const n=D.visitas.filter(v=>v.usuario===x.u&&new Date(v.checkin)>=d&&new Date(v.checkin)<f).length;t+=n;const fut=d>new Date();return `<td class="n" style="${fut?"color:var(--muted)":`color:${n>=META_DIA?"var(--ok)":n>0?"var(--warn)":"var(--bad)"};font-weight:700`}">${fut?"·":n}</td>`}).join("")}<td class="n"><b>${t}</b>/${metaDe("semana")}</td></tr>`}).join("")}</tbody></table></div><p class="sub" style="margin:6px 0 0">Verde: bateu ${META_DIA} no dia · laranja: visitou, mas abaixo da meta · vermelho: nenhuma visita.</p>`;
+  const grade=`<div style="overflow:auto"><table><thead><tr><th>Vendedor</th>${dias.map(d=>`<th class="n">${["Seg","Ter","Qua","Qui","Sex"][dias.indexOf(d)]}<br><span style="font-weight:400">${d.getDate()}/${d.getMonth()+1}</span></th>`).join("")}<th class="n">Semana</th></tr></thead><tbody>${lin.map(x=>{let t=0;return `<tr><td>${esc(nomeVend(x.u))}</td>${dias.map(d=>{const f=new Date(d);f.setDate(f.getDate()+1);const n=D.visitas.filter(v=>v.usuario===x.u&&new Date(v.checkin)>=d&&new Date(v.checkin)<f).length;t+=n;const fut=d>new Date();return `<td class="n" style="${fut?"color:var(--muted)":`color:${n>0?"var(--ink)":"var(--bad)"};font-weight:700`}">${fut?"·":n}</td>`}).join("")}<td class="n"><b>${t}</b>/${metaDe("semana")}</td></tr>`}).join("")}</tbody></table></div><p class="sub" style="margin:6px 0 0">Em vermelho, dia útil sem nenhuma visita. A meta é de ${META_SEMANA} por semana: dia forte compensa dia de estrada.</p>`;
   return `<div class="card"><h3>Sumário ${nomePer}</h3>
    <div class="kpis" style="margin:8px 0">
     <div class="kpi" style="border-left-color:${corPct(pctT)}"><span class="n">${tot}${meta?`<span style="font-size:16px;color:var(--muted)"> / ${metaT}</span>`:""}</span><span class="l">visitas da equipe${meta?` · ${pctT}% da meta`:""}</span></div>
@@ -429,13 +432,13 @@ function statusEquipe(ini){
     <div class="kpi"><span class="n">${lp.filter(v=>v.prospectNovo).length}</span><span class="l">prospects novos</span></div>
     <div class="kpi" style="border-left-color:var(--bad)"><span class="n">${temps.quente}</span><span class="l">negócios quentes · ${temps.morno} mornos · ${temps.frio} frios</span></div>
    </div>
-   ${meta?`<p style="margin:4px 0">Meta: <b>${META_DIA} visitas por dia útil por vendedor</b> = ${meta} por vendedor ${nomePer}, contando até hoje (${meta/META_DIA} dia${meta/META_DIA===1?"":"s"} úte${meta/META_DIA===1?"il":"is"}).</p>`:""}
+   ${meta?`<p style="margin:4px 0">Meta: <b>${META_SEMANA} visitas por semana por vendedor</b>${per==="semana"?"":` = ${meta} por vendedor ${nomePer}`}.${per==="semana"&&uteisRestantes()?` Faltam ${uteisRestantes()} dia${uteisRestantes()>1?"s":""} ${uteisRestantes()>1?"úteis":"útil"} na semana.`:""}</p>`:""}
    <p style="margin:4px 0">${bateram.length?`✅ Batendo a meta: <b>${bateram.map(x=>esc(nomeVend(x.u))).join(", ")}</b>.`:"Ninguém batendo a meta no período."}</p>
    ${util?`<p style="margin:4px 0">${semHoje.length?`⚠️ Sem visita hoje: <b>${semHoje.map(x=>esc(nomeVend(x.u))).join(", ")}</b>.`:"Todos já visitaram hoje."}</p>`:""}
    ${venc?`<p style="margin:4px 0">⏰ ${venc} cliente${venc>1?"s":""} com retorno vencido.</p>`:""}
    ${topMods.length?`<p style="margin:4px 0">Modelos mais procurados: ${topMods.map(([m,n])=>`${esc(m)} (${n})`).join(", ")}.</p>`:""}</div>
   <div class="card" style="overflow:auto"><h3>Metas por vendedor</h3><table><thead><tr><th>Vendedor</th><th class="n">Hoje</th><th class="n">Visitas</th>${meta?`<th style="min-width:130px">Meta (${meta})</th>`:""}<th class="n">Clientes</th><th class="n">Prospects</th><th class="n">Quentes</th></tr></thead>
-   <tbody>${lin.map(x=>`<tr data-fv="${x.u}" style="cursor:pointer"><td>${esc(nomeVend(x.u))}</td><td class="n" style="color:${util?(x.hj>=META_DIA?"var(--ok)":"var(--bad)"):"inherit"};font-weight:700">${x.hj}/${util?META_DIA:0}</td><td class="n"><b>${x.n}</b></td>${meta?`<td>${barra(x.n,meta)}</td>`:""}<td class="n">${x.cli}</td><td class="n">${x.pro}</td><td class="n">${x.q}</td></tr>`).join("")}</tbody></table></div>
+   <tbody>${lin.map(x=>`<tr data-fv="${x.u}" style="cursor:pointer"><td>${esc(nomeVend(x.u))}</td><td class="n" style="color:${util&&!x.hj?"var(--bad)":"inherit"};font-weight:700">${x.hj}</td><td class="n"><b>${x.n}</b></td>${meta?`<td>${barra(x.n,meta)}</td>`:""}<td class="n">${x.cli}</td><td class="n">${x.pro}</td><td class="n">${x.q}</td></tr>`).join("")}</tbody></table></div>
   <div class="card"><h3>Semana dia a dia</h3>${grade}</div>`;
 }
 
@@ -757,7 +760,7 @@ function cardRotaHoje(){
   if(!S.quem||EH_DIR())return"";
   const w=new Date().getDay();if(w===0||w===6)return"";
   const r=minhaRota(semanaDe(0)),hoje=isoD(new Date());
-  if(!r||!r.dias.some(d=>d.cidade))return `<div class="card" style="border-left:5px solid var(--brand)"><h3>🗓 Rota da semana</h3><p class="sub" style="margin:0 0 8px">Diga em que cidade vai estar cada dia e o app sugere os clientes.</p><button class="btn pri" data-go="rota">Montar minha rota</button></div>`;
+  if(!r||!r.dias.some(d=>d.cidade))return `<div class="card" style="border-left:5px solid var(--brand)"><h3>🗓 Rota da semana</h3><p class="sub" style="margin:0 0 8px">Coloque as cidades do trajeto da semana e o app escolhe os clientes no caminho.</p><button class="btn pri" data-go="rota">Montar minha rota</button></div>`;
   const d=r.dias.find(x=>x.data===hoje);if(!d||!d.cidade)return `<div class="card"><h3>🗓 Rota da semana</h3><p class="sub" style="margin:0 0 8px">Nada marcado para hoje.</p><button class="btn" data-go="rota">Ver rota</button></div>`;
   const sel=d.clientes.map(cliDe).filter(Boolean),fez=id=>D.visitas.some(v=>v.clienteId===id&&v.usuario===S.quem.usuario&&String(v.checkin).slice(0,10)===hoje);
   const url=urlRotaDia(d);
