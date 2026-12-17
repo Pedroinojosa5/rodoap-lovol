@@ -742,10 +742,9 @@ async function montarPelaRota(){
   const uv=ultVis(),data0=r.dias[di[0]].data;
   const cand=D.carteira.map(c=>{const p=posCli(c);if(!p)return null;const pr=projRota(g.geom,p);if(pr.off>CORREDOR_KM)return null;
     const o=pontua(c,uv[c.id],data0);return{c,p,off:pr.off,along:pr.along,s:o.s-pr.off*1.5,why:o.why}}).filter(Boolean).filter(o=>o.s>-20).sort((a,b)=>b.s-a.s);
-  // divide o caminho em trechos iguais, um por dia, e pega os melhores de cada trecho
-  const tot=Math.max(1,...cand.map(o=>o.along),g.geom.length>1?projRota(g.geom,{lat:g.geom[g.geom.length-1][0],lng:g.geom[g.geom.length-1][1]}).along:0);
-  const usados={};const porDia=di.map((_,k)=>{const ini=tot*k/di.length,fim=tot*(k+1)/di.length;
-    const l=cand.filter(o=>!usados[o.c.id]&&o.along>=ini&&(o.along<fim||k===di.length-1)).slice(0,META_DIA);l.forEach(o=>usados[o.c.id]=1);return l.sort((x,y)=>x.along-y.along)});
+  // pega os melhores do caminho (4 por dia de viagem) e divide na ordem da estrada: onde tem muito cliente, ele fica mais de um dia
+  const esc=cand.slice(0,di.length*META_DIA).sort((a,b)=>a.along-b.along);
+  const porDia=di.map((_,k)=>esc.slice(k*META_DIA,(k+1)*META_DIA));
   const moda=a=>{const k={};a.forEach(x=>k[x]=(k[x]||0)+1);return Object.keys(k).sort((x,y)=>k[y]-k[x])[0]||""};
   di.forEach((i,k)=>{const grp=porDia[k],d=r.dias[i];
     d.clientes=grp.map(o=>o.c.id);d.seq=true;
