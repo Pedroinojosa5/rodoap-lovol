@@ -333,7 +333,8 @@ async function concluir(){
 function cardViagem(){
   const base=D.bases[S.quem.usuario];
   const bTxt=base?"":`<div class="pend">Defina a sua <b>base</b> (casa ou filial de onde você sai). Toque no botão quando estiver lá. <button class="btn" id="bBase" style="margin-top:6px;width:100%">📍 Estou na minha base agora</button></div>`;
-  if(!VIAG)return bTxt+`<button class="btn dark big" id="bViagIni">🚗 Iniciar viagem</button><div style="height:10px"></div>`;
+  if(!VIAG){if(precisaRota())return bTxt+`<div class="card" style="border-left:5px solid var(--bad)"><h3>🗓 Monte a rota antes de sair</h3><p class="sub" style="margin:0 0 8px">A viagem só começa depois de traçar o trajeto da semana: cidades na ordem e dias da viagem. O app já escolhe os clientes no caminho.</p><button class="btn pri" data-go="rota" style="width:100%">Montar rota da semana</button></div>`;
+    return bTxt+`<button class="btn dark big" id="bViagIni">🚗 Iniciar viagem</button><div style="height:10px"></div>`}
   const vs=visDaViagem(VIAG);
   return bTxt+`<div class="card" style="border-left:5px solid var(--ok)"><h3>🚗 Viagem em andamento</h3>
    <p style="margin:4px 0">Saída ${dataBR(VIAG.inicio.em)} às ${horaBR(VIAG.inicio.em)} · odômetro ${Number(VIAG.inicio.odo).toLocaleString("pt-BR")} km${VIAG.destino?` · destino: <b>${esc(VIAG.destino)}</b>`:""}</p>
@@ -341,6 +342,11 @@ function cardViagem(){
    <button class="btn" id="bViagFim" style="width:100%;margin-top:6px">Encerrar viagem (chegada)</button></div>`;
 }
 let vgRasc=null;
+// vendedor só inicia viagem com a rota da semana traçada (trajeto montado)
+function precisaRota(){if(!S.quem||S.quem.perfil!=="vendedor")return false;const r=minhaRota(semanaDe(0));return !(r&&r.trajeto&&(r.trajeto.paradas||[]).length&&r.dias.some(d=>d.clientes.length))}
+function rotaDaViagem(vg){const d=new Date(vg.inicio.em);d.setHours(12,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return minhaRota(isoD(d),vg.usuario)}
+function kmPlanejado(vg){const r=rotaDaViagem(vg);return r&&r.trajeto&&r.trajeto.km?+r.trajeto.km:null}
+function foraDaBaseKm(vg){const b=D.bases[vg.usuario];return b&&vg.fim&&vg.fim.gps?distKm(b,vg.fim.gps):null}
 function vViagemForm(k){
   const r=vgRasc;if(!r)return vHome();
   const ini=k==="inicio";
@@ -360,7 +366,10 @@ async function confirmarViagem(){
   lerVg();const r=vgRasc,er=$("#vgErr");const f=[];if(!r.gps)f.push("localização");if(!(+r.odo>0))f.push("odômetro");if(!r.foto)f.push("foto do painel");
   if(f.length){er.textContent="Falta: "+f.join(", ")+".";return}
   const pt={em:r.em,gps:r.gps,odo:+r.odo,foto:{b64:r.foto.b64,mini:r.foto.mini}};
-  if(r.k==="inicio"){VIAG={id:"g"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),usuario:S.quem.usuario,inicio:pt,destino:(r.destino||"").trim()};
+  if(r.k==="inicio"&&precisaRota()){er.textContent="Monte a rota da semana antes de iniciar a viagem.";return}
+  if(r.k==="fim"){const b=D.bases[S.quem.usuario];if(b){const dk=distKm(b,r.gps);if(dk>25&&!confirm(`Você está a ${Math.round(dk)} km da sua base. A viagem deve terminar em casa. Encerrar aqui mesmo assim? (vai aparecer para a diretoria)`))return}}
+  if(r.k==="inicio"){const rt=minhaRota(semanaDe(0));if(!r.destino&&rt&&rt.trajeto&&rt.trajeto.paradas)r.destino=rt.trajeto.paradas.map(p=>p.cidade).join(" → ");
+    VIAG={id:"g"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),usuario:S.quem.usuario,inicio:pt,destino:(r.destino||"").trim()};
     await IDB.put({id:"q"+VIAG.id+"i",kind:"viagem",viagem:JSON.parse(JSON.stringify(VIAG))});salvarViag();toast("Boa viagem! Registre cada visita no caminho.",3500)}
   else{if(+r.odo<+VIAG.inicio.odo){er.textContent="O odômetro da chegada está menor que o da saída ("+VIAG.inicio.odo+").";return}
     const fim=Object.assign({},VIAG,{fim:pt});await IDB.put({id:"q"+VIAG.id+"f",kind:"viagem",viagem:JSON.parse(JSON.stringify(fim))});
@@ -377,14 +386,16 @@ function vViagens(){
     const vis=D.visitas.filter(v=>v.usuario===u&&new Date(v.checkin)>=ini);const b=D.bases[u];
     const dm=b&&vis.length?vis.reduce((a,v)=>a+distKm(b,v.gps),0)/vis.length:null;
     const fora=vis.filter(v=>!v.viagemId).length;
-    return{u,...r,vis:vis.length,dm,fora,b}}).sort((a,b)=>b.ko-a.ko);
+    const semanas={};lv.filter(v=>v.fim).forEach(v=>{const rr=rotaDaViagem(v);if(rr&&rr.trajeto&&rr.trajeto.km)semanas[rr.semana]=+rr.trajeto.km});
+    const kp=Object.values(semanas).reduce((a,x)=>a+x,0);
+    return{u,...r,vis:vis.length,dm,fora,b,kp}}).sort((a,b)=>b.ko-a.ko);
   return `<h2>Viagens e km rodados</h2>
   <div class="chips" style="margin-bottom:8px">${[["hoje","Hoje"],["semana","Semana"],["mes","Mês"],["30d","30 dias"],["tudo","Tudo"]].map(([k,t])=>`<button class="chip" data-per="${k}" aria-pressed="${filtro.per===k}">${t}</button>`).join("")}</div>
-  <div class="card" style="overflow:auto"><h3>Por vendedor</h3><table><thead><tr><th>Vendedor</th><th class="n">Viagens</th><th class="n">Km odômetro</th><th class="n">Km GPS*</th><th class="n">Visitas</th><th class="n">Visitas/viagem</th><th class="n">Km/visita</th><th class="n">Dist. média da base</th></tr></thead>
-  <tbody>${linhas.map(x=>{const dif=x.kg>0&&x.ko>x.kg*1.4&&x.ko-x.kg>40;return `<tr data-fv="${x.u}" style="cursor:pointer"><td>${esc(nomeVend(x.u))}${x.b?"":` <span class="tag" style="background:var(--warn-soft);color:var(--warn)">sem base</span>`}</td><td class="n">${x.n}${x.n>x.f?` <span class="sub">(${x.n-x.f} aberta)</span>`:""}</td><td class="n" style="${dif?"color:var(--bad);font-weight:700":""}">${km(x.ko)}${dif?" ⚠️":""}</td><td class="n">${km(x.kg)}</td><td class="n">${x.vis}${x.fora?` <span class="sub">(${x.fora} fora de viagem)</span>`:""}</td><td class="n">${x.f?(x.nv/x.f).toFixed(1):"—"}</td><td class="n">${x.nv?km(x.ko/x.nv):"—"}</td><td class="n">${x.dm==null?"—":km(x.dm)}</td></tr>`}).join("")}</tbody></table>
-  <p class="sub" style="margin:8px 0 0">*Km GPS = linha reta entre saída, cada visita e chegada × ${FATOR_ESTRADA} (estimativa de estrada). ⚠️ = odômetro bem acima do trajeto das visitas: vale conferir.</p></div>
+  <div class="card" style="overflow:auto"><h3>Por vendedor</h3><table><thead><tr><th>Vendedor</th><th class="n">Viagens</th><th class="n">Km odômetro</th><th class="n">Km da rota planejada</th><th class="n">Km GPS*</th><th class="n">Visitas</th><th class="n">Visitas/viagem</th><th class="n">Km/visita</th><th class="n">Dist. média da base</th></tr></thead>
+  <tbody>${linhas.map(x=>{const dif=x.kg>0&&x.ko>x.kg*1.4&&x.ko-x.kg>40;return `<tr data-fv="${x.u}" style="cursor:pointer"><td>${esc(nomeVend(x.u))}${x.b?"":` <span class="tag" style="background:var(--warn-soft);color:var(--warn)">sem base</span>`}</td><td class="n">${x.n}${x.n>x.f?` <span class="sub">(${x.n-x.f} aberta)</span>`:""}</td><td class="n" style="${dif?"color:var(--bad);font-weight:700":""}">${km(x.ko)}${dif?" ⚠️":""}</td><td class="n">${x.kp?(()=>{const ex=x.ko-x.kp,pc=Math.round(ex/x.kp*100);return `${km(x.kp)}${ex>30&&pc>15?`<br><b style="color:var(--bad)">+${Math.round(ex)} km (+${pc}%)</b>`:""}`})():"—"}</td><td class="n">${km(x.kg)}</td><td class="n">${x.vis}${x.fora?` <span class="sub">(${x.fora} fora de viagem)</span>`:""}</td><td class="n">${x.f?(x.nv/x.f).toFixed(1):"—"}</td><td class="n">${x.nv?km(x.ko/x.nv):"—"}</td><td class="n">${x.dm==null?"—":km(x.dm)}</td></tr>`}).join("")}</tbody></table>
+  <p class="sub" style="margin:8px 0 0">Km da rota planejada = caminho pela estrada do trajeto que o vendedor traçou (base → cidades → base). Em vermelho, odômetro mais de 15% acima do planejado. *Km GPS = linha reta entre saída, cada visita e chegada × ${FATOR_ESTRADA} (estimativa de estrada). ⚠️ = odômetro bem acima do trajeto das visitas: vale conferir.</p></div>
   ${filtro.vend?`<p>Filtrando: <b>${esc(nomeVend(filtro.vend))}</b> · <a href="#" id="limpaV">ver todos</a></p>`:""}
-  <div class="card list">${l.map(v=>{const n=visDaViagem(v).length;return `<div class="it" data-vg="${v.id}"><div class="m"><b>${esc(v.vendedorNome||nomeVend(v.usuario))} · ${dataBR(v.inicio.em)}</b><div class="s">${esc(v.destino||"sem destino informado")} · ${n} visita${n===1?"":"s"}</div></div><span class="tag" style="${v.fim?"":"background:var(--ok-soft);color:var(--ok)"}">${v.fim?km(kmOdo(v)):"em andamento"}</span></div>`}).join("")||`<p class="sub">Nenhuma viagem no período.</p>`}</div>
+  <div class="card list">${l.map(v=>{const n=visDaViagem(v).length;return `<div class="it" data-vg="${v.id}"><div class="m"><b>${esc(v.vendedorNome||nomeVend(v.usuario))} · ${dataBR(v.inicio.em)}</b><div class="s">${esc(v.destino||"sem destino informado")} · ${n} visita${n===1?"":"s"}${(()=>{const kp=kmPlanejado(v),fb=foraDaBaseKm(v);return (v.fim&&kp?` · planejado ${km(kp)}`:"")+(fb!=null&&fb>25?` · <b style="color:var(--bad)">terminou a ${Math.round(fb)} km da base</b>`:"")+((rotaDaViagem(v)||{}).mudancas||[]).map(m=>` · <b style="color:var(--warn)">rota mudada: ${esc(m.motivo)}</b>`).join("")})()}</div></div><span class="tag" style="${v.fim?"":"background:var(--ok-soft);color:var(--ok)"}">${v.fim?km(kmOdo(v)):"em andamento"}</span></div>`}).join("")||`<p class="sub">Nenhuma viagem no período.</p>`}</div>
   ${EH_DIR()?`<button class="btn" data-go="bases" style="width:100%">Bases dos vendedores</button>`:""}`;
 }
 function vViagemDet(id){
@@ -681,7 +692,7 @@ function vRota(){
   if(outro&&!r)return head+`<div class="card"><p class="sub">${esc(nomeVend(rotaVer))} ainda não montou a rota desta semana.</p></div>`+(VE_EQUIPE()?resumoRotasEquipe(sem):"");
   const usados={};r.dias.forEach(d=>d.clientes.forEach(id=>usados[id]=1));
   const hoje=isoD(new Date());
-  return head+(outro?(r.trajeto&&r.trajeto.paradas&&r.trajeto.paradas.length?`<div class="card"><h3>🛣 Trajeto</h3><p style="margin:0">${r.trajeto.paradas.map(p=>esc(p.cidade)).join(" → ")}${r.trajeto.km?` · ${r.trajeto.km} km`:""}</p></div>`:""):`<p class="sub"><span id="rotaSt" style="font-weight:600">${stRota()}</span></p>`+cardTrajeto(r)+`<p class="sub">Abaixo, os clientes de cada dia. Dá para trocar: ✕ tira, + põe. Se preferir, digite a cidade direto no dia.</p>`)+
+  return head+(outro?(r.trajeto&&r.trajeto.paradas&&r.trajeto.paradas.length?`<div class="card"><h3>🛣 Trajeto</h3><p style="margin:0">${r.trajeto.paradas.map(p=>esc(p.cidade)).join(" → ")}${r.trajeto.km?` · ${r.trajeto.km} km`:""}</p>${(r.mudancas||[]).length?`<div class="pend" style="margin:8px 0 0">Rota alterada ${r.mudancas.length}x:<br>${r.mudancas.map(m=>`${dataBR(m.em).slice(0,5)} ${horaBR(m.em)} · ${esc(m.motivo)}${m.antes?` <span class="sub">(antes: ${esc(m.antes)})</span>`:""}`).join("<br>")}</div>`:""}</div>`:""):`<p class="sub"><span id="rotaSt" style="font-weight:600">${stRota()}</span></p>`+cardTrajeto(r)+`<p class="sub">Abaixo, os clientes de cada dia. Dá para trocar: ✕ tira, + põe. Se preferir, digite a cidade direto no dia.</p>`)+
   `<datalist id="dlMun">${Object.keys(MUN).filter(k=>ufs.includes(k.slice(0,2))).map(k=>`<option value="${esc(MUN[k][2])}/${k.slice(0,2)}">`).join("")}</datalist>`+
   r.dias.map((d,i)=>{
     const sel=d.clientes.map(cliDe).filter(Boolean);
@@ -752,18 +763,21 @@ function cardTrajeto(r){
   ${b?`<div class="row" style="margin:6px 0"><label style="margin:0;font-weight:500"><input type="checkbox" id="rtBase" style="width:auto" ${t.daBase!==false?"checked":""}> Saio da minha base</label><label style="margin:0;font-weight:500"><input type="checkbox" id="rtVolta" style="width:auto" ${t.volta!==false?"checked":""}> Volto para a base</label></div>`:`<p class="sub">Dica: marque sua base no Início para o trajeto sair de casa.</p>`}
   ${par.length?`<div class="list">${par.map((p,i)=>`<div class="it"><b style="flex:0 0 22px">${i+1}.</b><div class="m"><b>${esc(p.cidade)}/${esc(p.uf)}</b></div><button class="btn" style="padding:4px 10px" data-rtdel="${i}" aria-label="Tirar cidade">✕</button></div>`).join("")}</div>`:""}
   <input list="dlMun" id="rtAdd" placeholder="+ Cidade do trajeto" style="margin-top:8px">
+  ${VIAG&&t.km?`<p class="sub" style="margin:6px 0 0">Viagem em andamento: pode mudar o trajeto se surgir algo urgente. O app pede o motivo e remonta só os dias de hoje em diante.</p>`:""}
+  ${(r.mudancas||[]).length?`<div class="pend" style="margin-top:8px">Rota alterada ${r.mudancas.length}x: ${r.mudancas.map(m=>`${dataBR(m.em).slice(0,5)} ${horaBR(m.em)} · ${esc(m.motivo)}`).join("<br>")}</div>`:""}
   <label>Dias da viagem</label><div class="chips">${r.dias.map((d,i)=>`<button class="chip" data-rtdia="${i}" aria-pressed="${(t.dias||[1,1,1,1,1])[i]&&d.data>=hoje?"true":"false"}" ${d.data<hoje?"disabled":""}>${NOME_DIA[i]}</button>`).join("")}</div>
   <button class="btn pri big" id="bMontarRota" style="margin-top:12px" ${rotaCalc||!par.length?"disabled":""}>${rotaCalc?"Traçando o caminho…":"Montar rota pelo trajeto"}</button>
   ${t.km?`<p class="sub" style="margin:8px 0 0">Caminho de <b>${t.km} km</b> (cerca de ${String(t.h).replace(".",",")} h de estrada${t.estrada?"":", distância aproximada"}) · ${t.noCaminho} clientes no caminho.</p><a href="${esc(urlTrajeto(t))}" target="_blank" rel="noopener">Ver o trajeto no Google Maps</a> · <a href="#" data-go="mapa">ver no mapa do app</a>`:""}</div>`;
 }
 function resumoRotasEquipe(sem){
   const vs=S.vend||[];if(!vs.length)return"";
-  return `<div class="card"><h3>Rotas da equipe nesta semana</h3><table><tr><th>Vendedor</th>${NOME_DIA.map(n=>`<th>${n}</th>`).join("")}</tr>${vs.map(v=>{const r=minhaRota(sem,v.usuario);return `<tr><td><a href="#" data-rver="${v.usuario}">${esc(v.nome)}</a></td>${[0,1,2,3,4].map(i=>{const d=r&&r.dias[i];return `<td style="font-size:12px">${d&&d.cidade?esc(d.cidade)+(d.clientes.length?` <b>(${d.clientes.length})</b>`:""):"<span class='muted'>—</span>"}</td>`}).join("")}</tr>`}).join("")}</table></div>`;
+  return `<div class="card"><h3>Rotas da equipe nesta semana</h3><table><tr><th>Vendedor</th>${NOME_DIA.map(n=>`<th>${n}</th>`).join("")}</tr>${vs.map(v=>{const r=minhaRota(sem,v.usuario);return `<tr><td><a href="#" data-rver="${v.usuario}">${esc(v.nome)}</a>${r&&(r.mudancas||[]).length?` <span class="tag" style="background:var(--warn-soft);color:var(--warn)">mudou ${r.mudancas.length}x</span>`:""}</td>${[0,1,2,3,4].map(i=>{const d=r&&r.dias[i];return `<td style="font-size:12px">${d&&d.cidade?esc(d.cidade)+(d.clientes.length?` <b>(${d.clientes.length})</b>`:""):"<span class='muted'>—</span>"}</td>`}).join("")}</tr>`}).join("")}</table></div>`;
 }
 function cardRotaHoje(){
   if(!S.quem||EH_DIR())return"";
   const w=new Date().getDay();if(w===0||w===6)return"";
   const r=minhaRota(semanaDe(0)),hoje=isoD(new Date());
+  if((!r||!r.dias.some(d=>d.cidade))&&precisaRota()&&!VIAG)return "";
   if(!r||!r.dias.some(d=>d.cidade))return `<div class="card" style="border-left:5px solid var(--brand)"><h3>🗓 Rota da semana</h3><p class="sub" style="margin:0 0 8px">Coloque as cidades do trajeto da semana e o app escolhe os clientes no caminho.</p><button class="btn pri" data-go="rota">Montar minha rota</button></div>`;
   const d=r.dias.find(x=>x.data===hoje);if(!d||!d.cidade)return `<div class="card"><h3>🗓 Rota da semana</h3><p class="sub" style="margin:0 0 8px">Nada marcado para hoje.</p><button class="btn" data-go="rota">Ver rota</button></div>`;
   const sel=d.clientes.map(cliDe).filter(Boolean),fez=id=>D.visitas.some(v=>v.clienteId===id&&v.usuario===S.quem.usuario&&String(v.checkin).slice(0,10)===hoje);
@@ -792,13 +806,19 @@ function bindMapaRota(on){
   on("[data-radd]","click",e=>{const [i,id]=e.currentTarget.dataset.radd.split("|");mudarRota(semanaDe(rotaOff),r=>{if(!r.dias[+i].clientes.includes(id))r.dias[+i].clientes.push(id)})});
   on("[data-rtira]","click",e=>{const [i,id]=e.currentTarget.dataset.rtira.split("|");mudarRota(semanaDe(rotaOff),r=>{r.dias[+i].clientes=r.dias[+i].clientes.filter(x=>x!==id)})});
   const tSem=()=>semanaDe(rotaOff);
+  // mudança no trajeto com viagem em andamento: pede o motivo e registra (diretoria vê)
+  const mudarTrajeto=fn=>{const sem=tSem(),r0=minhaRota(sem);
+    if(VIAG&&sem===semanaDe(0)&&r0&&r0.trajeto&&r0.trajeto.km){const m=prompt("Mudança de rota com a viagem em andamento. Qual o motivo? (ex.: negociação urgente com cliente X em Y)");
+      if(!m||!m.trim()){toast("Para mudar a rota, diga o motivo.",3500);return}
+      mudarRota(sem,r=>{fn(r);r.mudancas=(r.mudancas||[]).concat([{em:new Date().toISOString(),motivo:m.trim().slice(0,200),antes:(r0.trajeto.paradas||[]).map(p=>p.cidade).join(" → ")}])})}
+    else mudarRota(sem,fn)};
   on("#rtAdd","change",e=>{const v=e.target.value.trim();e.target.value="";if(!v)return;const m=v.match(/^(.*)\/\s*([A-Za-z]{2})$/);let k=m?m[2].toUpperCase()+"|"+norm(m[1]):null;
     if(!k||!MUN[k]){const ks=Object.keys(MUN).filter(x=>ufsRegiao().includes(x.slice(0,2))&&x.slice(3)===norm(v));k=ks[0]||null}
     if(!k||!MUN[k]){toast("Escolha a cidade na lista que aparece.",3500);return}const mu=MUN[k];
     {const rr=minhaRota(tSem()),pp=rr&&rr.trajeto&&rr.trajeto.paradas||[],ul=pp[pp.length-1];if(ul&&ul.uf===k.slice(0,2)&&norm(ul.cidade)===k.slice(3))return}
-    mudarRota(tSem(),r=>{r.trajeto=r.trajeto||{};r.trajeto.paradas=(r.trajeto.paradas||[]).concat([{cidade:mu[2],uf:k.slice(0,2),lat:mu[0],lng:mu[1]}]);delete r.trajeto.km});
+    mudarTrajeto(r=>{r.trajeto=r.trajeto||{};r.trajeto.paradas=(r.trajeto.paradas||[]).concat([{cidade:mu[2],uf:k.slice(0,2),lat:mu[0],lng:mu[1]}]);delete r.trajeto.km});
     setTimeout(()=>{const n=$("#rtAdd");if(n)n.focus()},50)});
-  on("[data-rtdel]","click",e=>{const i=+e.currentTarget.dataset.rtdel;mudarRota(tSem(),r=>{r.trajeto.paradas.splice(i,1);delete r.trajeto.km})});
+  on("[data-rtdel]","click",e=>{const i=+e.currentTarget.dataset.rtdel;mudarTrajeto(r=>{r.trajeto.paradas.splice(i,1);delete r.trajeto.km})});
   on("[data-rtdia]","click",e=>{const i=+e.currentTarget.dataset.rtdia;mudarRota(tSem(),r=>{r.trajeto=r.trajeto||{};const ds=(r.trajeto.dias||[1,1,1,1,1]).slice();ds[i]=ds[i]?0:1;r.trajeto.dias=ds})});
   on("#rtBase","change",e=>mudarRota(tSem(),r=>{r.trajeto=r.trajeto||{};r.trajeto.daBase=e.target.checked;delete r.trajeto.km}));
   on("#rtVolta","change",e=>mudarRota(tSem(),r=>{r.trajeto=r.trajeto||{};r.trajeto.volta=e.target.checked;delete r.trajeto.km}));
