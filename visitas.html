@@ -79,7 +79,7 @@ let S={token:null,quem:null,vend:[]};try{S=Object.assign(S,JSON.parse(localStora
 let D={visitas:[],carteira:[],viagens:[],bases:{}};try{D=JSON.parse(localStorage.getItem("vis-cache")||"null")||D}catch(e){}
 let VIAG=null;try{VIAG=JSON.parse(localStorage.getItem("vis-viagem")||"null")}catch(e){}
 const salvarViag=()=>{try{VIAG?localStorage.setItem("vis-viagem",JSON.stringify(VIAG)):localStorage.removeItem("vis-viagem")}catch(e){}};
-let nav={v:"home"}, rascunho=null, filtro={vend:"",per:"semana",q:"",cq:"",cvend:""};
+let nav={v:"home"}, rascunho=null, filtro={vend:"",per:"semana",q:"",cq:"",cvend:"",corig:""};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().trim();
@@ -217,21 +217,29 @@ const itVisita=v=>`<div class="it" data-vis="${v.id}">${v.fotos&&v.fotos[0]&&v.f
 function vCarteira(){
   let l=D.carteira.slice();
   if(filtro.cvend)l=l.filter(c=>c.vendedor===filtro.cvend);
+  const ehProsp=c=>c.origem==="mapeamento"||c.origem==="licitacao";
+  if(filtro.corig==="minha")l=l.filter(c=>!ehProsp(c)||c.vendedor);
+  else if(/^[ABC]$/.test(filtro.corig))l=l.filter(c=>ehProsp(c)&&(c.prioridade||"").toUpperCase()===filtro.corig);
+  else if(filtro.corig==="lic")l=l.filter(c=>c.origem==="licitacao"||c.licitacao);
   if(filtro.cq){const q=norm(filtro.cq);l=l.filter(c=>norm([c.nome,c.fantasia,c.doc,c.cidade,c.contato].join(" ")).includes(q))}
   const ud={};D.visitas.forEach(v=>{if(!ud[v.clienteId]||v.checkin>ud[v.clienteId])ud[v.clienteId]=v.checkin});
   l.sort((a,b)=>(ud[a.id]||"").localeCompare(ud[b.id]||"")||a.nome.localeCompare(b.nome));
   const lim=l.slice(0,300);
   return `<h2>Carteira</h2><p class="sub">${l.length} cliente${l.length===1?"":"s"} · quem está há mais tempo sem visita aparece primeiro</p>
   <div class="row" style="margin-bottom:10px"><input id="cq" type="search" placeholder="Buscar nome, CNPJ, cidade…" value="${esc(filtro.cq)}">${VE_EQUIPE()?`<select id="cvend"><option value="">Todos os vendedores</option>${S.vend.map(v=>`<option value="${v.usuario}" ${filtro.cvend===v.usuario?"selected":""}>${esc(v.nome)}</option>`).join("")}<option value="" disabled>──</option></select>`:""}</div>
+  <div class="chips" style="margin-bottom:8px">${[["","Todos"],["minha","Carteira"],["A","Prospects A"],["B","Prospects B"],["C","Prospects C"],["lic","Licitações"]].map(([k,t])=>`<button class="chip" data-corig="${k}" aria-pressed="${filtro.corig===k}">${t} <span class="sub">${k===""?D.carteira.length:k==="minha"?D.carteira.filter(c=>!(c.origem==="mapeamento"||c.origem==="licitacao")||c.vendedor).length:k==="lic"?D.carteira.filter(c=>c.origem==="licitacao"||c.licitacao).length:D.carteira.filter(c=>(c.origem==="mapeamento"||c.origem==="licitacao")&&(c.prioridade||"").toUpperCase()===k).length}</span></button>`).join("")}</div>
   <button class="btn" id="bNovoCli" style="margin-bottom:10px">+ Cliente novo (prospect)</button>
-  <div class="card list">${lim.map(c=>{const d=diasDesde(ud[c.id]);return `<div class="it" data-cli="${c.id}"><div class="m"><b>${esc(c.nome)}</b><div class="s">${esc([c.cidade,c.uf].filter(Boolean).join("/"))}${VE_EQUIPE()?" · "+esc(nomeVend(c.vendedor)):""}${c.origem==="prospect"?" · prospect":""}</div></div><span class="tag" style="${d==null?"background:var(--bad-soft);color:var(--bad)":d>60?"background:var(--warn-soft);color:var(--warn)":""}">${d==null?"nunca visitado":d===0?"hoje":d+" dias"}</span></div>`}).join("")||`<p class="sub">Nenhum cliente${D.carteira.length?" com esse filtro":" na carteira ainda. A diretoria vai carregar a carteira; enquanto isso, cadastre prospects"}.</p>`}${l.length>300?`<p class="sub">Mostrando 300. Use a busca.</p>`:""}</div>`;
+  <div class="card list">${lim.map(c=>{const d=diasDesde(ud[c.id]);return `<div class="it" data-cli="${c.id}"><div class="m"><b>${esc(c.nome)}</b><div class="s">${c.prioridade?`<b style="color:${{A:"var(--bad)",B:"var(--warn)",C:"var(--navy)"}[String(c.prioridade).toUpperCase()]||"inherit"}">${esc(String(c.prioridade).toUpperCase())}</b> · `:""}${esc([c.cidade,c.uf].filter(Boolean).join("/"))}${c.segmento?" · "+esc(c.segmento):""}${VE_EQUIPE()?" · "+esc(c.vendedor?nomeVend(c.vendedor):"livre"):""}${c.origem==="prospect"?" · prospect":c.origem==="licitacao"?" · licitação":""}</div></div><span class="tag" style="${d==null?"background:var(--bad-soft);color:var(--bad)":d>60?"background:var(--warn-soft);color:var(--warn)":""}">${d==null?"nunca visitado":d===0?"hoje":d+" dias"}</span></div>`}).join("")||`<p class="sub">Nenhum cliente${D.carteira.length?" com esse filtro":" na carteira ainda. A diretoria vai carregar a carteira; enquanto isso, cadastre prospects"}.</p>`}${l.length>300?`<p class="sub">Mostrando 300. Use a busca.</p>`:""}</div>`;
 }
 function vCliente(id){
   const c=cliDe(id);if(!c)return `<p class="sub">Cliente não encontrado.</p>`;
   const vs=D.visitas.filter(v=>v.clienteId===id).sort((a,b)=>String(b.checkin).localeCompare(String(a.checkin)));
   return `<button class="back" data-go="carteira">‹ Carteira</button><div class="card"><h2 style="margin-top:0">${esc(c.nome)}</h2>
   <p class="sub">${esc([c.fantasia,c.doc].filter(Boolean).join(" · "))}</p>
-  <p>${esc([c.cidade,c.uf].filter(Boolean).join("/"))||""}${c.segmento?" · "+esc(c.segmento):""}</p>
+  <p>${esc([c.cidade,c.uf].filter(Boolean).join("/"))||""}${c.segmento?" · "+esc(c.segmento):""}${c.porte?" · porte "+esc(c.porte):""}${c.prioridade?` · <b>prioridade ${esc(String(c.prioridade).toUpperCase())}</b>`:""}</p>
+  ${c.obs?`<p class="sub">${esc(c.obs)}</p>`:""}
+  ${c.orgao||c.objeto?`<div class="pend" style="background:var(--info-soft);color:var(--navy)"><b>Licitação</b>${c.orgao?" · "+esc(c.orgao):""}${c.objeto?"<br>"+esc(c.objeto):""}${c.valor?"<br>Valor: "+esc(c.valor):""}${c.dataLic?" · "+esc(c.dataLic):""}</div>`:""}
+  ${!c.vendedor&&(c.origem==="mapeamento"||c.origem==="licitacao")?`<p class="sub">Prospect livre: quem visitar primeiro fica com ele.</p>`:""}
   <p>${c.contato?esc(c.contato)+"<br>":""}${c.telefone?`<a href="tel:${esc(c.telefone.replace(/[^\d+]/g,""))}">${esc(c.telefone)}</a> · <a href="https://wa.me/55${esc(c.telefone.replace(/\D/g,"").replace(/^55/,""))}" target="_blank">WhatsApp</a><br>`:""}${c.email?esc(c.email):""}</p>
   ${VE_EQUIPE()?`<p class="sub">Vendedor: <b>${esc(nomeVend(c.vendedor))}</b></p>`:""}
   ${c.lat?`<p><a href="https://maps.google.com/?q=${c.lat},${c.lng}" target="_blank">Ver no mapa</a></p>`:""}
@@ -455,14 +463,16 @@ function vVisita(id){
 
 /* ---------- importar carteira (diretoria) ---------- */
 let imp=null;
-const CAMPOS=[["nome","Razão social / nome *",/raz|nome|client/i],["fantasia","Nome fantasia",/fantasia/i],["doc","CNPJ / CPF",/cnpj|cpf|doc/i],["cidade","Cidade",/cidade|munic/i],["uf","UF",/^uf$|estado/i],["contato","Contato",/contato|respons/i],["telefone","Telefone",/fone|tel|celular|whats/i],["email","E-mail",/mail/i],["segmento","Segmento",/segment|ramo|atividade/i],["vendedor","Vendedor",/vended|consultor|represent/i],["obs","Observação",/obs/i]];
+const CAMPOS=[["nome","Razão social / nome *",/raz|nome|client|empresa|vencedor/i],["prioridade","Prioridade (A/B/C)",/prior|classif|curva/i],["porte","Porte",/porte/i],["endereco","Endereço",/ender|logradouro/i],["orgao","Órgão (licitação)",/[óo]rg[ãa]o|contratante/i],["objeto","Objeto (licitação)",/objeto/i],["valor","Valor",/valor/i],["dataLic","Data (licitação)",/data/i],["fantasia","Nome fantasia",/fantasia/i],["doc","CNPJ / CPF",/cnpj|cpf|doc/i],["cidade","Cidade",/cidade|munic/i],["uf","UF",/^uf$|estado/i],["contato","Contato",/contato|respons/i],["telefone","Telefone",/fone|tel|celular|whats/i],["email","E-mail",/mail/i],["segmento","Segmento",/segment|ramo|atividade/i],["vendedor","Vendedor",/vended|consultor|represent/i],["obs","Observação",/obs/i]];
 function vImportar(){
   if(!EH_DIR())return `<p class="sub">Só a diretoria importa a carteira.</p>`;
   if(!imp)return `<h2>Importar carteira</h2><p class="sub">Envie a planilha (Excel ou CSV) com os clientes. Uma linha por cliente. Clientes já cadastrados (mesmo CNPJ ou mesmo nome) são atualizados, não duplicados.</p>
-   <div class="card"><input type="file" id="fimp" accept=".xlsx,.xls,.csv"></div>`;
+   <div class="card"><label style="margin-top:0">Tipo da lista</label><select id="itipo"><option value="carteira">Carteira de clientes (já são clientes)</option><option value="mapeamento">Mapeamento de prospects (mineração, pedreiras, concreteiras…)</option><option value="licitacao">Licitações ganhas</option></select>
+   <p class="sub">Prospects e licitações sem vendedor ficam livres para os vendedores da região (BA ou PE/AL/SE); quem visitar primeiro assume.</p>
+   <label>Arquivo</label><input type="file" id="fimp" accept=".xlsx,.xls,.csv"></div>`;
   const cols=imp.cab;
   const vendCol=imp.map.vendedor;const vals=vendCol!=null?[...new Set(imp.linhas.map(r=>String(r[vendCol]||"").trim()).filter(Boolean))]:[];
-  return `<h2>Importar carteira</h2><p class="sub">${esc(imp.nome)} · ${imp.linhas.length} linhas</p>
+  return `<h2>Importar ${({carteira:"carteira",mapeamento:"mapeamento de prospects",licitacao:"licitações"})[imp.tipo]}</h2><p class="sub">${esc(imp.nome)} · ${imp.linhas.length} linhas</p>
   <div class="card"><h3>Colunas</h3>${CAMPOS.map(([k,l])=>`<label>${l}</label><select data-map="${k}"><option value="">— não importar —</option>${cols.map((c,i)=>`<option value="${i}" ${imp.map[k]===i?"selected":""}>${esc(c)}</option>`).join("")}</select>`).join("")}</div>
   ${vals.length?`<div class="card"><h3>Vendedor de cada nome da planilha</h3>${vals.map(v=>`<label>${esc(v)}</label><select data-vmap="${esc(v)}"><option value="">— sem vendedor —</option>${S.vend.map(u=>`<option value="${u.usuario}" ${imp.vmap[v]===u.usuario?"selected":""}>${esc(u.nome)}</option>`).join("")}</select>`).join("")}</div>`:`<div class="pend">Sem coluna de vendedor: os clientes entram sem dono e só a diretoria vê. Dá para escolher o vendedor depois.</div>`}
   <div class="card"><h3>Prévia</h3><div style="overflow:auto"><table><thead><tr>${CAMPOS.filter(([k])=>imp.map[k]!=null).map(([k,l])=>`<th>${l.replace(" *","")}</th>`).join("")}</tr></thead><tbody>${imp.linhas.slice(0,5).map(r=>`<tr>${CAMPOS.filter(([k])=>imp.map[k]!=null).map(([k])=>`<td>${esc(k==="vendedor"?nomeVend(imp.vmap[String(r[imp.map[k]]||"").trim()])||r[imp.map[k]]:r[imp.map[k]])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>
@@ -475,7 +485,7 @@ function lerPlanilha(file){
     let h=0;for(let i=0;i<Math.min(10,rows.length);i++){if(rows[i].some(c=>/raz|nome|client|cnpj/i.test(String(c)))){h=i;break}}
     const cab=rows[h].map(c=>String(c).trim()||"(sem título)"),linhas=rows.slice(h+1);
     const map={};CAMPOS.forEach(([k,,re])=>{const i=cab.findIndex((c,j)=>re.test(c)&&!Object.values(map).includes(j));if(i>=0)map[k]=i});
-    imp={nome:file.name,cab,linhas,map,vmap:{}};autoVend();render();
+    imp={nome:file.name,cab,linhas,map,vmap:{},tipo:($("#itipo")||{}).value||"carteira"};autoVend();render();
   }catch(e){toast("Não consegui ler a planilha.")}};fr.readAsArrayBuffer(file);
 }
 function autoVend(){if(!imp||imp.map.vendedor==null)return;[...new Set(imp.linhas.map(r=>String(r[imp.map.vendedor]||"").trim()).filter(Boolean))].forEach(v=>{if(imp.vmap[v])return;const n=norm(v);
@@ -483,9 +493,9 @@ function autoVend(){if(!imp||imp.map.vendedor==null)return;[...new Set(imp.linha
   const p=n.split(/\s+/);const hit2=hit.length===1?hit:S.vend.filter(u=>{const w=norm(u.nome).split(/\s+/);return p.every(x=>w.includes(x))});if(hit2.length===1)imp.vmap[v]=hit2[0].usuario})}
 async function importar(){
   const m=imp.map;if(m.nome==null){$("#ierr").textContent="Escolha a coluna do nome do cliente.";return}
-  const lista=imp.linhas.map(r=>{const o={};CAMPOS.forEach(([k])=>{if(m[k]!=null)o[k]=String(r[m[k]]??"").trim()});if(o.vendedor!=null)o.vendedor=imp.vmap[o.vendedor]||"";if(o.uf)o.uf=o.uf.toUpperCase().slice(0,2);return o}).filter(o=>o.nome);
+  const lista=imp.linhas.map(r=>{const o={};CAMPOS.forEach(([k])=>{if(m[k]!=null)o[k]=String(r[m[k]]??"").trim()});if(o.vendedor!=null)o.vendedor=imp.vmap[o.vendedor]||"";if(o.uf)o.uf=o.uf.toUpperCase().slice(0,2);if(o.prioridade)o.prioridade=o.prioridade.toUpperCase().trim().slice(0,1);return o}).filter(o=>o.nome);
   const b=$("#bImp");b.disabled=true;let nv=0,at=0;
-  try{for(let i=0;i<lista.length;i+=150){b.textContent=`Importando… ${i}/${lista.length}`;const r=await call("importar",{clientes:lista.slice(i,i+150)});nv+=r.novos;at+=r.atualizados}
+  try{for(let i=0;i<lista.length;i+=150){b.textContent=`Importando… ${i}/${lista.length}`;const r=await call("importar",{clientes:lista.slice(i,i+150),origem:imp.tipo});nv+=r.novos;at+=r.atualizados}
     imp=null;toast(`Carteira importada: ${nv} novos, ${at} atualizados.`,5000);await puxar();go({v:"carteira"});
   }catch(e){$("#ierr").textContent=(e&&e.msg)||"Falhou no meio. Pode importar de novo: quem já entrou é atualizado, não duplica.";b.disabled=false;b.textContent="Tentar de novo"}
 }
@@ -503,6 +513,7 @@ function bind(){
   on("#cvend","change",e=>{filtro.cvend=e.target.value;render()});
   on("#vq","input",e=>{filtro.q=e.target.value;const p=e.target.selectionStart;render();const n=$("#vq");n.focus();n.setSelectionRange(p,p)});
   on("#vvend","change",e=>{filtro.vend=e.target.value;render()});
+  on("[data-corig]","click",e=>{filtro.corig=e.currentTarget.dataset.corig;render()});
   on("[data-per]","click",e=>{filtro.per=e.currentTarget.dataset.per;render()});
   on("[data-fv]","click",e=>{filtro.vend=e.currentTarget.dataset.fv;render()});
   on("#bNovoCli","click",()=>{rascunho=null;go({v:"novoCliente"})});
