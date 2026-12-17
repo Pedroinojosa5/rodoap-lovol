@@ -186,7 +186,7 @@ function diasUteis(ini,fim){let n=0;const d=new Date(ini);d.setHours(0,0,0,0);co
 function metaDe(per){if(per==="semana")return META_SEMANA;if(per==="mes"){const a=inicioPer("mes"),b=new Date(a.getFullYear(),a.getMonth()+1,0);return Math.round(diasUteis(a,b)*META_SEMANA/5)}
   if(per==="30d")return Math.round(diasUteis(inicioPer("30d"),new Date())*META_SEMANA/5);return 0}
 function primeirasVisitas(){const f={};D.visitas.forEach(v=>{if(!f[v.clienteId]||String(v.checkin)<String(f[v.clienteId].checkin))f[v.clienteId]=v});return f}
-function novosDe(u,ini){const f=primeirasVisitas();return Object.values(f).filter(v=>v.usuario===u&&new Date(v.checkin)>=ini).length}
+function novosDe(u,ini){const f=primeirasVisitas();const ant={};D.carteira.forEach(c=>{if(c.visAntData)ant[c.id]=1});return Object.values(f).filter(v=>v.usuario===u&&new Date(v.checkin)>=ini&&!ant[v.clienteId]).length}
 function uteisRestantes(){const d=new Date(),w=d.getDay();return w===0||w===6?0:6-w}
 const corPct=p=>p>=100?"var(--ok)":p>=75?"var(--warn)":"var(--bad)";
 function barra(n,meta){const p=meta?Math.round(n/meta*100):0;return `<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;height:10px;background:var(--bg);border-radius:6px;overflow:hidden"><div style="width:${Math.min(100,p)}%;height:100%;background:${corPct(p)}"></div></div><b style="color:${corPct(p)};min-width:42px;text-align:right">${p}%</b></div>`}
@@ -232,7 +232,7 @@ function vCarteira(){
   else if(/^[ABC]$/.test(filtro.corig))l=l.filter(c=>ehProsp(c)&&(c.prioridade||"").toUpperCase()===filtro.corig);
   else if(filtro.corig==="lic")l=l.filter(c=>c.origem==="licitacao"||c.licitacao);
   if(filtro.cq){const q=norm(filtro.cq);l=l.filter(c=>norm([c.nome,c.fantasia,c.doc,c.cidade,c.contato].join(" ")).includes(q))}
-  const ud={};D.visitas.forEach(v=>{if(!ud[v.clienteId]||v.checkin>ud[v.clienteId])ud[v.clienteId]=v.checkin});
+  const ud={};Object.entries(ultVis()).forEach(([k,v])=>ud[k]=v.checkin);
   const rk=c=>!ehProsp(c)?0:c.qualifIntencao==="sim"?0:({A:1,B:2,C:3}[String(c.prioridade||"").toUpperCase()]||3);
   l.sort((a,b)=>rk(a)-rk(b)||(ud[a.id]||"").localeCompare(ud[b.id]||"")||a.nome.localeCompare(b.nome));
   const lim=l.slice(0,300);
@@ -259,8 +259,11 @@ function vCliente(id){
   ${c.prioridadePor?`<div class="sub" style="margin-top:4px">Classificado por ${esc(nomeVend(c.prioridadePor))}</div>`:""}</div>
   ${ehProsp(c)?cardQualif(c):""}
   <button class="btn pri big" data-visitar="${c.id}">Visitar agora</button></div>
+  ${c.visAntHist?histAntigo(c):""}
   <h3>Histórico de visitas (${vs.length})</h3><div class="card list">${vs.map(itVisita).join("")||`<p class="sub">Nenhuma visita ainda.</p>`}</div>`;
 }
+function histAntigo(c){let h=[];try{h=JSON.parse(c.visAntHist)}catch(e){}
+  return `<h3>Visitas no app antigo (${esc(c.visAntN||h.length)})</h3><div class="card list">${h.map(x=>{const [d,v,st,ct]=String(x).split("|");return `<div class="it"><div class="m"><b>${esc(st||"")}</b><div class="s">${esc(d.split("-").reverse().join("/"))} · ${esc(v||"")}${ct?" · contato "+esc(ct):""}</div></div></div>`}).join("")}</div>`}
 function cardQualif(c){
   const q=c.qualifIntencao;
   return `<div class="card" style="background:var(--info-soft);margin:10px 0;padding:10px"><b style="font-size:13px">Qualificação por telefone</b> <span class="sub">(ligue antes de ir: vale a visita?)</span>
@@ -559,7 +562,8 @@ function posCli(c){
   const a=(h%360)*Math.PI/180,r=((h>>>9)%100)/100*0.03;
   return{lat:m[0]+Math.sin(a)*r,lng:m[1]+Math.cos(a)*r,aprox:true};
 }
-function ultVis(){const u={};D.visitas.forEach(v=>{if(!u[v.clienteId]||String(v.checkin)>String(u[v.clienteId].checkin))u[v.clienteId]=v});return u}
+function ultVis(){const u={};D.visitas.forEach(v=>{if(!u[v.clienteId]||String(v.checkin)>String(u[v.clienteId].checkin))u[v.clienteId]=v});
+  D.carteira.forEach(c=>{if(c.visAntData&&(!u[c.id]||String(c.visAntData)>String(u[c.id].checkin)))u[c.id]={checkin:c.visAntData+"T12:00:00",antigo:true,temperatura:c.visAntTemp||"",proximo:/sem previs|perdida|cancelad/i.test(c.visAntStatus||"")?"sem interesse":"",vendedorNome:c.visAntVend,resumo:c.visAntStatus}});return u}
 function navUrl(c){const p=posCli(c);if(p&&!p.aprox)return "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+p.lat.toFixed(5)+","+p.lng.toFixed(5);
   return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent([c.nome,c.cidade,c.uf].filter(Boolean).join(" "))}
 function mapaLista(){
