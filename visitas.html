@@ -897,8 +897,8 @@ function bind(){
   on("[data-mod]","click",e=>{lerCampos();const m=e.currentTarget.dataset.mod;rascunho.modelos=rascunho.modelos.includes(m)?rascunho.modelos.filter(x=>x!==m):[...rascunho.modelos,m];render()});
   on("[data-temp]","click",e=>{lerCampos();const t=e.currentTarget.dataset.temp;rascunho.temperatura=rascunho.temperatura===t?"":t;render()});
   on("#bSalvar","click",concluir);
-  on("[data-prox]","click",e=>{lerCampos();const t=e.currentTarget.dataset.prox;rascunho.proximo=rascunho.proximo===t?"":t;if(t==="Sem interesse"&&!rascunho.temperatura)rascunho.temperatura="frio";render()});
-  on("[data-ret]","click",e=>{lerCampos();const v=e.currentTarget.dataset.ret;rascunho.retorno=rascunho.retorno===v?"":v;render()});
+  on("[data-prox]","click",e=>{lerCampos();const t=e.currentTarget.dataset.prox;rascunho.proximo=rascunho.proximo===t?"":t;if(t==="Sem interesse"&&!rascunho.temperatura)rascunho.temperatura="frio";if($("#vProx"))$("#vProx").value=rascunho.proximo;render()});
+  on("[data-ret]","click",e=>{lerCampos();const v=e.currentTarget.dataset.ret;rascunho.retorno=rascunho.retorno===v?"":v;if($("#vRet"))$("#vRet").value=rascunho.retorno;render()});
   on("#bViagIni","click",()=>abrirViagemForm("inicio"));
   on("#bViagFim","click",()=>abrirViagemForm("fim"));
   on("#bVgGps","click",()=>{lerVg();vgRasc.gpsSt="wait";vgRasc.gpsMsg="Pegando sua localização…";render();gpsViag()});
