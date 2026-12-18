@@ -248,7 +248,7 @@ function vCliente(id){
   return `<button class="back" data-go="carteira">‹ Carteira</button><div class="card"><h2 style="margin-top:0">${esc(c.nome)}</h2>
   <p class="sub">${esc([c.fantasia,c.doc].filter(Boolean).join(" · "))}</p>
   <p>${esc([c.cidade,c.uf].filter(Boolean).join("/"))||""}${c.segmento?" · "+esc(c.segmento):""}${c.porte?" · porte "+esc(c.porte):""}${c.prioridade?` · <b>prioridade ${esc(String(c.prioridade).toUpperCase())}</b>`:""}</p>
-  ${c.obs?`<p class="sub">${esc(c.obs)}</p>`:""}
+  ${c.obs?`<p class="sub" style="white-space:pre-line">${esc(c.obs)}</p>`:""}
   ${c.orgao||c.objeto?`<div class="pend" style="background:var(--info-soft);color:var(--navy)"><b>Licitação</b>${c.orgao?" · "+esc(c.orgao):""}${c.objeto?"<br>"+esc(c.objeto):""}${c.valor?"<br>Valor: "+esc(c.valor):""}${c.dataLic?" · "+esc(c.dataLic):""}</div>`:""}
   ${!c.vendedor&&ehProsp(c)?`<p class="sub">Prospect livre: quem visitar primeiro fica com ele.</p>`:""}
   <p>${c.contato?esc(c.contato)+"<br>":""}${c.telefone?`<a href="tel:${esc(c.telefone.replace(/[^\d+]/g,""))}">${esc(c.telefone)}</a> · <a href="https://wa.me/55${esc(c.telefone.replace(/\D/g,"").replace(/^55/,""))}" target="_blank">WhatsApp</a><br>`:""}${c.email?esc(c.email):""}</p>
@@ -276,11 +276,17 @@ function cardQualif(c){
 function vNovoCliente(){
   const ok=VE_EQUIPE();
   return `<button class="back" data-go="${rascunho?"nova":"carteira"}">‹ Voltar</button><h2>Cliente novo</h2><p class="sub">Prospect que ainda não está na carteira. Ele fica na sua carteira.</p>
-  <form id="fcli" class="card"><label>Razão social / nome *</label><input name="nome" required><label>Nome fantasia</label><input name="fantasia">
-  <label>CNPJ / CPF</label><input name="doc" inputmode="numeric">
+  <form id="fcli" class="card"><label>CNPJ (ou CPF)</label><div class="row"><input name="doc" inputmode="numeric" placeholder="Digite o CNPJ e o app puxa os dados" style="flex:1"><button type="button" class="btn" id="bCnpj" style="flex:0 0 auto">Buscar</button></div>
+  <div class="sub" id="cnpjSt" style="margin:4px 0 6px">Com o CNPJ o app preenche razão social, endereço e cidade sozinho.</div>
+  <label>Razão social / nome *</label><input name="nome" required><label>Nome fantasia</label><input name="fantasia">
+  <label>Endereço</label><input name="endereco" placeholder="Rua, número, bairro">
   <div class="row"><div><label>Cidade *</label><input name="cidade" required></div><div style="max-width:110px"><label>UF *</label><select name="uf" required>${UFS.map(u=>`<option>${u}</option>`).join("")}</select></div></div>
+  <label>CEP</label><input name="cep" inputmode="numeric">
   <label>Segmento</label><select name="segmento"><option value="">—</option>${SEGMENTOS.map(s=>`<option>${s}</option>`).join("")}</select>
-  <label>Contato (nome) *</label><input name="contato" required><label>Telefone / WhatsApp *</label><input name="telefone" type="tel" required><label>E-mail</label><input name="email" type="email">
+  <label>Contato (nome) *</label><input name="contato" required>
+  <label>WhatsApp do contato *</label><input name="telefone" type="tel" inputmode="tel" placeholder="(DDD) 9xxxx-xxxx" required>
+  <label>Outro telefone</label><input name="tel2" type="tel" inputmode="tel"><label>E-mail</label><input name="email" type="email">
+  <input type="hidden" name="receita">
   ${ok?`<label>Vendedor responsável</label><select name="vendedor">${S.vend.map(v=>`<option value="${v.usuario}">${esc(v.nome)}</option>`).join("")}</select>`:""}
   <div class="err" id="cerr"></div><button class="btn pri big">Salvar cliente</button></form>`;
 }
@@ -878,9 +884,34 @@ function bind(){
   on("[data-corig]","click",e=>{filtro.corig=e.currentTarget.dataset.corig;render()});
   on("[data-per]","click",e=>{filtro.per=e.currentTarget.dataset.per;render()});
   on("[data-fv]","click",e=>{filtro.vend=e.currentTarget.dataset.fv;render()});
-  on("#bNovoCli","click",()=>{rascunho=null;go({v:"novoCliente"})});
-  on("#bNovoCli2","click",()=>{lerCampos();go({v:"novoCliente"})});
-  on("#fcli","submit",async ev=>{ev.preventDefault();const f=ev.target,o={};["nome","fantasia","doc","cidade","uf","segmento","contato","telefone","email","vendedor"].forEach(k=>{if(f[k])o[k]=f[k].value.trim()});
+  on("#bNovoCli","click",()=>{rascunho=null;carregarMun();go({v:"novoCliente"})});
+  on("#bNovoCli2","click",()=>{lerCampos();carregarMun();go({v:"novoCliente"})});
+  const soDig=x=>String(x||"").replace(/\D/g,"");
+  const fmtCnpj=d=>d.length===14?d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,"$1.$2.$3/$4-$5"):d;
+  async function buscarCnpj(){const f=$("#fcli");if(!f)return;const d=soDig(f.doc.value),st=$("#cnpjSt");if(d.length!==14){if(d.length)st.textContent="CNPJ precisa ter 14 números.";return}
+    const dup=(D.carteira||[]).find(c=>soDig(c.doc)===d);if(dup){st.innerHTML=`⚠️ Esse CNPJ já está na carteira: <b>${esc(dup.nome)}</b>.`;return}
+    st.textContent="Buscando na Receita…";
+    try{const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),12000);const r=await fetch("https://brasilapi.com.br/api/cnpj/v1/"+d,{signal:ctl.signal});clearTimeout(tm);if(!r.ok)throw r.status;const j=await r.json();
+      const set=(k,v)=>{if(v&&f[k]&&!f[k].value.trim())f[k].value=v};
+      f.doc.value=fmtCnpj(d);set("nome",j.razao_social);set("fantasia",j.nome_fantasia);
+      const end=[[j.descricao_tipo_de_logradouro,j.logradouro].filter(Boolean).join(" "),j.numero,j.complemento,j.bairro].filter(x=>x&&String(x).trim()).join(", ");
+      set("endereco",end);set("cidade",j.municipio?j.municipio.toLowerCase().replace(/(^|\s)\S/g,x=>x.toUpperCase()).replace(/ (De|Da|Do|Dos|Das|E) /g,m=>m.toLowerCase()):"");
+      if(j.uf&&f.uf)f.uf.value=j.uf;set("cep",j.cep?String(j.cep).replace(/^(\d{5})(\d{3})$/,"$1-$2"):"");set("email",(j.email||"").toLowerCase());
+      const tels=[j.ddd_telefone_1,j.ddd_telefone_2].filter(Boolean).map(t=>String(t).replace(/\D/g,"")).filter(t=>t.length>=10);
+      if(tels[0])set("tel2",tels[0].replace(/^(\d{2})(\d{4,5})(\d{4})$/,"($1) $2-$3"));
+      f.receita.value=JSON.stringify({situacao:j.descricao_situacao_cadastral,abertura:j.data_inicio_atividade,porte:j.porte||j.descricao_porte,capital:j.capital_social,cnae:(j.cnae_fiscal||"")+" "+(j.cnae_fiscal_descricao||""),natureza:j.natureza_juridica,tels});
+      const sit=j.descricao_situacao_cadastral||"";st.innerHTML=`✓ Dados da Receita preenchidos${sit&&sit!=="ATIVA"?` · <b style="color:var(--danger,#c4302b)">situação: ${esc(sit)}</b>`:""}${j.cnae_fiscal_descricao?" · "+esc(j.cnae_fiscal_descricao):""}. Confira e complete o contato.`}
+    catch(e){st.textContent="Não consegui buscar o CNPJ agora (sem internet ou Receita fora do ar). Preencha os dados à mão."}}
+  on("#bCnpj","click",buscarCnpj);
+  on("#fcli input[name=doc]","blur",()=>{if(soDig($("#fcli").doc.value).length===14)buscarCnpj()});
+  on("#fcli","submit",async ev=>{ev.preventDefault();const f=ev.target,o={};["nome","fantasia","doc","cidade","uf","segmento","contato","telefone","email","vendedor","endereco","cep","tel2"].forEach(k=>{if(f[k])o[k]=f[k].value.trim()});
+    const wz=soDig(o.telefone).replace(/^55(?=\d{10,11}$)/,"");
+    if(!(wz.length===11&&wz[2]==="9")){$("#cerr").textContent="Informe o WhatsApp do contato com DDD (11 números, celular começando com 9).";f.telefone.focus();return}
+    o.telefone=wz.replace(/^(\d{2})(\d{5})(\d{4})$/,"($1) $2-$3");o.whatsapp=o.telefone;
+    let rec={};try{rec=JSON.parse(f.receita.value||"{}")}catch(e){}
+    if(rec.porte)o.porte=rec.porte;if(rec.cnae)o.cnae=rec.cnae.trim();
+    o.obs=[o.endereco&&("Endereço: "+o.endereco+(o.cep?" · CEP "+o.cep:"")),o.tel2&&("Outro telefone: "+o.tel2),rec.situacao&&("Receita: "+rec.situacao+(rec.abertura?" desde "+rec.abertura:"")),rec.cnae&&("CNAE: "+rec.cnae.trim()),rec.porte&&("Porte: "+rec.porte),rec.capital&&("Capital social: R$ "+Number(rec.capital).toLocaleString("pt-BR"))].filter(Boolean).join("\n");
+    if(!(rascunho&&rascunho.gps)&&MUN){const k=o.uf+"|"+norm(o.cidade);if(MUN[k]){o.lat=MUN[k][0];o.lng=MUN[k][1]}}
     if(rascunho&&rascunho.gps){o.lat=rascunho.gps.lat;o.lng=rascunho.gps.lng}
     const b=f.querySelector("button");b.disabled=true;b.textContent="Salvando…";
     try{const r=await call("cliente",{cliente:o});D.carteira.push(r.cliente);salvarCache();
